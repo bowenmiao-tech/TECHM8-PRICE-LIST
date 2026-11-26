@@ -18,6 +18,7 @@ function jsonResponse(body: JsonRecord, status = 200): Response {
     headers: {
       ...corsHeaders,
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
     },
   });
 }
@@ -245,6 +246,80 @@ async function deletePendingPhoto(
   return { ok: true, deleted: true };
 }
 
+const bookingFields = "booking_code,customer_name,phone,email,brand,device_model,issue_description,preferred_date,preferred_time,preferred_contact_method,created_at,status";
+
+async function handleNotifications(request: Request, sessionToken: string, url: URL) {
+  if (!sessionToken) return jsonResponse({ ok: false, message: "Staff session is required." }, 401);
+  const access = await callStaffRpc("verify_staff_store_access", {
+    session_token: sessionToken,
+    target_store_code: url.searchParams.get("store_code") || "",
+  }, request);
+  if (access.allowed !== true || !access.staff_id) {
+    return jsonResponse({ ok: false, message: "Store access denied." }, 403);
+  }
+  const code = String(access.store_code);
+  const storeSlug = ({ parkridge: "park-ridge", northlakes: "north-lakes" } as Record<string, string>)[code] || code;
+  const admin = productAdminClient();
+  const receipts = () => admin.from("pos_notification_reads");
+  const bookings = () => admin.from("repair_bookings");
+
+  if (request.method === "GET") {
+    const [bookingResult, transferResult] = await Promise.all([
+      bookings().select(bookingFields).eq("store_slug", storeSlug)
+        .not("status", "in", "(completed,cancelled)").order("created_at", { ascending: false }).limit(200),
+      admin.rpc("list_pos_stock_transfers", {
+        target_status: "open",
+        target_store_slug: storeSlug,
+        target_search_query: "",
+        target_limit: 200,
+      }),
+    ]);
+    if (bookingResult.error) throw bookingResult.error;
+    if (transferResult.error) throw transferResult.error;
+    const transfers = Array.isArray(transferResult.data) ? transferResult.data as JsonRecord[] : [];
+    return jsonResponse({
+      ok: true,
+      bookings: bookingResult.data || [],
+      transfers: transfers.filter(transfer => transfer.destination_store_slug === storeSlug),
+    });
+  }
+
+  const body = await request.json() as JsonRecord;
+  const validKey = (key: unknown): key is string => typeof key === "string" &&
+    /^(booking|payment|stock-transfer|device-transfer|listing|tracker):[a-zA-Z0-9:_-]{1,120}$/.test(key);
+
+  if (body.action === "read-status" && Array.isArray(body.keys)) {
+    const keys = [...new Set(body.keys.filter(validKey))].slice(0, 1200);
+    const readKeys: string[] = [];
+    for (let position = 0; position < keys.length; position += 50) {
+      const { data, error } = await receipts().select("notification_key")
+        .eq("store_slug", storeSlug).eq("staff_id", access.staff_id)
+        .in("notification_key", keys.slice(position, position + 50));
+      if (error) throw error;
+      readKeys.push(...(data || []).map(row => String(row.notification_key)));
+    }
+    return jsonResponse({ ok: true, read_keys: readKeys });
+  }
+
+  if (body.action === "mark-read" && validKey(body.key)) {
+    const { error } = await receipts().upsert({
+      store_slug: storeSlug, staff_id: access.staff_id, notification_key: body.key,
+    }, { onConflict: "store_slug,staff_id,notification_key", ignoreDuplicates: true });
+    if (error) throw error;
+    return jsonResponse({ ok: true });
+  }
+
+  if (body.action === "complete-booking" && validKey(body.key) && body.key.startsWith("booking:")) {
+    const { error } = await bookings().update({ status: "completed" })
+      .eq("store_slug", storeSlug).eq("booking_code", body.key.slice("booking:".length))
+      .in("status", ["new", "contacted", "in_progress"]);
+    if (error) throw error;
+    return jsonResponse({ ok: true });
+  }
+
+  return jsonResponse({ ok: false, message: "Invalid notification action." }, 400);
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "GET" && request.method !== "POST") {
@@ -258,6 +333,9 @@ Deno.serve(async (request) => {
   let staffName = "";
 
   try {
+    if (url.searchParams.get("mode") === "notifications") {
+      return await handleNotifications(request, sessionToken, url);
+    }
     if (request.method === "POST" && request.headers.get("content-type")?.includes("multipart/form-data")) {
       form = await request.formData();
       staffName = String(form.get("staff_name") || "").trim();

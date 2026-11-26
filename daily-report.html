@@ -2076,7 +2076,19 @@
           }
         },
         mounted() {
-          this.loadSetup();
+          this.loadSetup().then(() => {
+            const params = new URLSearchParams(window.location.search);
+            const storeCode = params.get('tracker_store');
+            const staffName = window.Techm8StaffAuth.getProfile?.()?.staff_name;
+            if (params.get('embed') !== 'pos' || !storeCode || !staffName ||
+                !this.stores.some(store => store.store_code === storeCode) ||
+                !this.staffMembers.some(member => member.display_name === staffName)) return;
+            this.selectedStoreCode = storeCode;
+            this.$nextTick(() => {
+              this.selectedStaffName = staffName;
+              this.enterInventoryCount();
+            });
+          });
           this._inventoryRefreshTimer = window.setInterval(() => {
             if (this.stage === 'report' && !document.hidden && !this.submitting) {
               this.refreshInventory(false);
@@ -3025,6 +3037,12 @@
 
               if (!result || !result.ok) {
                 throw new Error((result && result.message) || 'Weekly screen and battery count submission failed.');
+              }
+
+              try {
+                window.localStorage.setItem('techm8-pos-tracker-submitted', String(Date.now()));
+              } catch (error) {
+                console.debug('Could not notify POS of the Tracker submission.', error);
               }
 
               this.$alert(

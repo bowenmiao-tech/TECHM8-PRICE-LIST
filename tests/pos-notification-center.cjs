@@ -1,0 +1,106 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+(async () => {
+  const html = fs.readFileSync(path.join(__dirname, '../pos.html'), 'utf8');
+  const markup = html.match(/<button id="posNotificationBell"[\s\S]*?<\/button>/)[0] +
+    html.match(/<dialog id="posNotificationDialog"[\s\S]*?<\/dialog>/)[0];
+  const script = html.slice(html.indexOf('    const notificationBell ='),
+    html.indexOf('    window.setInterval(() => {\n      if (!localDashboardTestMode', html.indexOf('    const notificationBell =')));
+  assert.ok(script.includes('openPosNotification'));
+
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setContent(markup);
+    await page.addScriptTag({ content: `
+      const state = { selectedStaffName: 'Employee', storeId: 'park-ridge' };
+      const POS_STOCK_TRANSFERS_ENDPOINT = 'https://test.invalid/website';
+      const POS_SALES_ORDERS_ENDPOINT = 'https://test.invalid/payments';
+      const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+      const formatDateTime = value => value;
+      const invoiceNumberText = row => row.invoice_number;
+      const paymentNoticeSummary = () => ({ title: 'Deposit paid', line: '$20 paid' });
+      const repairTicketStoreCode = () => 'parkridge';
+      const transferApiHeaders = () => ({});
+      const posOrderApiHeaders = () => ({});
+      const parsePosApiResponse = response => response.json();
+      const showToast = message => { throw new Error(message); };
+      const openInternalTool = (tool, query) => { window.trackerRoute = tool + query; };
+      let staffToken = 'alice';
+      let trackerDue = true;
+      let bookingDue = true;
+      const readByStaff = { alice: new Set(), bob: new Set() };
+      const now = '2026-11-28T10:00:00+10:00';
+      window.Techm8StaffAuth = {
+        getToken: () => staffToken,
+        callRpc: async () => ({
+          tracker: trackerDue ? { week_start: '2026-11-28', reset_id: 0 } : null,
+          listings: [{ device_code: 'D-1', name: 'iPhone', blockers: ['No listing photo'], created_at: now }]
+        })
+      };
+      const usedDeviceApiGet = async () => ({ transfers: [
+        { transfer_code: 'T-1', to_store_code: 'parkridge', status: 'in_transit', device_code: 'D-2', sent_at: now },
+        { transfer_code: 'T-2', to_store_code: 'toowong', status: 'in_transit', device_code: 'D-3', sent_at: now }
+      ] });
+      window.fetch = async (url, options) => {
+        const token = options.headers['x-staff-session'];
+        const data = options.body && JSON.parse(options.body);
+        const response = (payload) => ({ json: async () => payload });
+        if (url.pathname === '/payments') return response({ payment_links: [{
+          link_code: 'PAY-1', order_id: 'ORDER-1', invoice_number: 42, customer_name: 'Rita', paid_at: now
+        }] });
+        if (data?.action === 'mark-read') readByStaff[token].add(data.key);
+        if (data?.action === 'read-status') return response({ read_keys: [...readByStaff[token]] });
+        if (data?.action === 'complete-booking') bookingDue = false;
+        return response({
+          bookings: bookingDue ? [{ booking_code: 'B-1', device_model: 'Galaxy', customer_name: '<img src=x>',
+            phone: '0400000000', issue_description: 'Broken screen', created_at: now }] : [],
+          transfers: [
+            { id: 1, transfer_number: 'S-1', destination_store_slug: 'park-ridge', dispatched_at: now, remaining_quantity: 8 },
+            { id: 2, transfer_number: 'S-2', destination_store_slug: 'toowong', dispatched_at: now, remaining_quantity: 8 }
+          ]
+        });
+      };
+      ${script}
+    ` });
+
+    const rows = page.locator('.pos-notification-row');
+    const badge = page.locator('#posNotificationBadge');
+    await page.locator('#posNotificationBell').click();
+    await page.waitForFunction(() => document.querySelectorAll('.pos-notification-row').length === 6);
+    assert.equal(await badge.textContent(), '6');
+    assert.equal(await rows.filter({ hasText: 'S-2' }).count(), 0);
+
+    await rows.filter({ hasText: 'Website repair request' }).locator('button').click();
+    await page.getByText('Broken screen').waitFor();
+    assert.equal(await page.locator('#posNotificationContent img').count(), 0);
+    assert.equal(await badge.textContent(), '5');
+    await page.getByText('Back to notifications').click();
+    assert.equal(await rows.count(), 6);
+
+    await page.evaluate(async () => { staffToken = 'bob'; resetPosNotifications(); await refreshPosNotifications(); });
+    assert.equal(await badge.textContent(), '6');
+    await page.locator('#posNotificationBell').click();
+    await rows.filter({ hasText: 'Website repair request' }).locator('button').click();
+    await page.getByRole('button', { name: 'Mark handled' }).last().click();
+    await page.waitForFunction(() => document.querySelectorAll('.pos-notification-row').length === 5);
+
+    await rows.filter({ hasText: 'Weekly Tracker ready' }).locator('button').click();
+    assert.equal(await page.evaluate(() => window.trackerRoute), 'daily-report&tracker_store=parkridge');
+    await page.evaluate(async () => {
+      staffToken = 'alice';
+      trackerDue = false;
+      await refreshPosNotifications();
+    });
+    assert.equal(await badge.textContent(), '4');
+    assert.deepEqual(errors, []);
+    console.log('PASS: scoped notifications, personal read state, shared booking completion, and Tracker routing');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

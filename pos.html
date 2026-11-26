@@ -9222,6 +9222,30 @@
       .transfer-receive-line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .transfer-receive-line .transfer-line-copy { grid-column: 1 / -1; }
     }
+    .pos-notification-bell { position: relative; }
+    .pos-notification-badge {
+      position: absolute; top: 1px; right: 1px; padding: 1px 5px;
+      border-radius: 12px; background: #b42318; color: white; font: 700 11px/16px system-ui;
+    }
+    .pos-notification-dialog {
+      width: min(560px, calc(100% - 24px)); max-height: 85vh; overflow: auto;
+      padding: 20px; border: 1px solid #ccd9de; border-radius: 14px; color: #17262c; background: white;
+    }
+    .pos-notification-dialog::backdrop { background: #101d2980; }
+    .pos-notification-head, .pos-notification-tools, .pos-notification-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .pos-notification-head h2 { margin: 0; font-size: 1.35rem; }
+    .pos-notification-tools { margin: 12px 0; }
+    .pos-notification-row { border-top: 1px solid #dce5e9; }
+    .pos-notification-open {
+      text-align: left; flex: 1; padding: 12px 4px; border: 0; background: none;
+      color: inherit; font: inherit; cursor: pointer; min-width: 0; overflow-wrap: anywhere;
+    }
+    .pos-notification-open > span:not(.pos-notification-unread), .pos-notification-open small { display: block; }
+    .pos-notification-unread { margin-left: 6px; color: #075a76; font-size: .8em; }
+    .pos-notification-booking dt { font-weight: 700; }
+    .pos-notification-booking dd { margin: 0 0 .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -9242,6 +9266,9 @@
         <button id="staffDocumentsToolBtn" class="rail-button" type="button" title="Staff Documents" aria-label="Open Staff Documents inside POS"><i class="bi bi-folder2-open"></i></button>
       </nav>
       <div class="rail-bottom">
+        <button id="posNotificationBell" class="rail-button pos-notification-bell" type="button" title="Notifications" aria-label="Notifications" aria-haspopup="dialog">
+          <i class="bi bi-bell" aria-hidden="true"></i><span id="posNotificationBadge" class="pos-notification-badge" hidden></span>
+        </button>
         <button id="endShiftBtn" class="rail-button" type="button" title="Close shift"><i class="bi bi-box-arrow-right"></i></button>
         <button id="switchUserBtn" class="rail-button rail-user-button" type="button" title="Switch user">
           <i class="bi bi-person-circle"></i>
@@ -10306,6 +10333,17 @@
     </div>
   </div>
 
+  <dialog id="posNotificationDialog" class="pos-notification-dialog" aria-labelledby="posNotificationTitle">
+    <div class="pos-notification-head">
+      <h2 id="posNotificationTitle">Notifications</h2>
+      <form method="dialog"><button type="submit" class="repair-action" aria-label="Close notifications"><i class="bi bi-x-lg"></i></button></form>
+    </div>
+    <div class="pos-notification-tools">
+      <label><input type="checkbox" id="posNotificationUnreadOnly"> Unread only</label>
+      <button type="button" id="posNotificationRefresh" class="repair-action"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+    </div>
+    <div id="posNotificationContent"></div>
+  </dialog>
   <div id="paymentNotices" class="payment-notices" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -12097,6 +12135,13 @@
 
     function updateStaffButton() {
       if (!els.switchUserBtn || !els.currentStaffName) return;
+      if (document.getElementById('posNotificationBell').dataset.ready === 'true') {
+        const scope = notificationScope();
+        if (notificationSnapshot.scope !== (scope?.key || '')) {
+          resetPosNotifications();
+          if (scope && !localShiftTestMode) refreshPosNotifications().catch(console.error);
+        }
+      }
       const staffName = state.selectedStaffName || 'User';
       els.currentStaffName.textContent = staffShortLabel(staffName);
       els.switchUserBtn.title = state.selectedStaffName
@@ -15024,6 +15069,7 @@
         state.transferModalMode = 'detail';
         renderTransferDetailModal();
         showToast(finalize ? 'Transfer receipt completed.' : 'Partial receipt saved.');
+        refreshPosNotifications().catch(console.error);
         loadTransfers({ silent: true });
         loadProducts({ force: true });
       } catch (error) {
@@ -15066,6 +15112,7 @@
         state.transferModalMode = 'detail';
         renderTransferDetailModal();
         showToast('Remaining stock returned to the source store.');
+        refreshPosNotifications().catch(console.error);
         loadTransfers({ silent: true });
         loadProducts({ force: true });
       } catch (error) {
@@ -15224,7 +15271,7 @@
       setActiveView('transfers');
     }
 
-    function openInternalTool(toolKey) {
+    function openInternalTool(toolKey, query = '') {
       const tool = INTERNAL_TOOLS[toolKey];
       if (!tool) return;
       if (state.activeView !== 'internal-tool') {
@@ -15235,10 +15282,11 @@
       els.internalToolSubtitle.textContent = tool.subtitle;
       els.internalToolIcon.className = `bi ${tool.icon}`;
       els.internalToolFrame.title = `${tool.title} inside POS`;
-      if (els.internalToolFrame.dataset.tool !== toolKey) {
+      const frameKey = toolKey + query;
+      if (els.internalToolFrame.dataset.tool !== frameKey) {
         els.internalToolFrameWrap.classList.remove('is-loaded');
-        els.internalToolFrame.dataset.tool = toolKey;
-        els.internalToolFrame.src = tool.url;
+        els.internalToolFrame.dataset.tool = frameKey;
+        els.internalToolFrame.src = tool.url + query;
       }
       setActiveView('internal-tool');
     }
@@ -15253,7 +15301,7 @@
     function refreshInternalTool() {
       if (!state.activeInternalTool || !els.internalToolFrame.src) return;
       els.internalToolFrameWrap.classList.remove('is-loaded');
-      els.internalToolFrame.src = INTERNAL_TOOLS[state.activeInternalTool].url;
+      els.internalToolFrame.src = els.internalToolFrame.src;
     }
 
     function setActiveView(view) {
@@ -15289,9 +15337,9 @@
       }
       if (view === 'orders') { loadPerformanceReport(); loadInvoiceHistory(); }
       if (view === 'used-devices') {
-        if (state.usedDeviceTab === 'network') loadUsedDeviceNetwork();
-        else if (state.usedDeviceTab === 'transfers') loadUsedDeviceTransfers();
-        else loadUsedDevices();
+        if (state.usedDeviceTab === 'network') return loadUsedDeviceNetwork();
+        if (state.usedDeviceTab === 'transfers') return loadUsedDeviceTransfers();
+        return loadUsedDevices();
       }
       if (view === 'transfers') {
         if (typeof localTransferTestMode !== 'undefined' && localTransferTestMode) renderTransfers();
@@ -20813,6 +20861,7 @@
           });
           dialog.close();
           showToast('Received. The device now belongs to this store.');
+          refreshPosNotifications().catch(console.error);
           await loadUsedDeviceTransfers();
         } catch (requestError) {
           error.textContent = requestError.message || 'Receipt could not be saved. Please retry.';
@@ -21455,6 +21504,7 @@
           action
         });
         showToast(action === 'publish' ? 'On sale and sent to the website.' : 'Taken off the website.');
+        refreshPosNotifications().catch(console.error);
         await loadUsedDevices();
         const refreshed = state.usedDevices.find(item => item.id === device.id);
         if (refreshed) renderUsedDeviceDetail(refreshed);
@@ -26651,8 +26701,10 @@
         await parsePosApiResponse(response, 'The notice could not be cleared.');
         state.paymentNotices = (state.paymentNotices || []).filter(link => link.link_code !== linkCode);
         renderPaymentNotices();
+        return true;
       } catch (error) {
         showToast(error.message || 'The notice could not be cleared.');
+        return false;
       }
     }
 
@@ -28815,6 +28867,244 @@
       });
     }
 
+    const notificationBell = document.getElementById('posNotificationBell');
+    notificationBell.dataset.ready = 'true';
+    const notificationDialog = document.getElementById('posNotificationDialog');
+    const notificationContent = document.getElementById('posNotificationContent');
+    const notificationUnreadOnly = document.getElementById('posNotificationUnreadOnly');
+    let notificationSnapshot = { scope: '', rows: [], read: new Set(), error: '', loading: false };
+    let notificationRequest = 0;
+
+    function notificationScope() {
+      const auth = window.Techm8StaffAuth;
+      const token = auth?.getToken();
+      const store = repairTicketStoreCode();
+      return state.selectedStaffName && token && store ? { token, store, key: `${store}:${token}` } : null;
+    }
+
+    async function notificationApi(scope, data) {
+      const url = new URL(POS_STOCK_TRANSFERS_ENDPOINT);
+      url.searchParams.set('mode', 'notifications');
+      url.searchParams.set('store_code', scope.store);
+      const response = await fetch(url, {
+        cache: 'no-store',
+        headers: { ...transferApiHeaders(Boolean(data)), 'x-staff-session': scope.token },
+        ...(data ? { method: 'POST', body: JSON.stringify(data) } : {})
+      });
+      return parsePosApiResponse(response, 'Notifications could not be loaded.');
+    }
+
+    function renderPosNotifications() {
+      const { rows, read, error, loading } = notificationSnapshot;
+      const unread = rows.filter(row => !read.has(row.key)).length;
+      const badge = document.getElementById('posNotificationBadge');
+      badge.hidden = unread === 0;
+      badge.textContent = unread > 99 ? '99+' : String(unread);
+      notificationBell.setAttribute('aria-label', unread ? `Notifications, ${unread} unread` : 'Notifications');
+      if (!notificationDialog.open || notificationDialog.dataset.detail) return;
+      const displayed = notificationUnreadOnly.checked ? rows.filter(row => !read.has(row.key)) : rows;
+      const status = error || (loading && !rows.length ? 'Loading notifications…' : '');
+      notificationContent.innerHTML = (status ? `<p role="status">${escapeHtml(status)}</p>` : '') +
+        displayed.map(row => `<article class="pos-notification-row">
+          <button type="button" class="pos-notification-open" data-notification-open="${escapeHtml(row.key)}">
+            <strong>${escapeHtml(row.title)}</strong>
+            ${!read.has(row.key) ? '<span class="pos-notification-unread">Unread</span>' : ''}
+            <span>${escapeHtml(row.description)}</span>
+            <small>${escapeHtml(row.date ? formatDateTime(row.date) : '')}</small>
+          </button>
+          ${row.type === 'payment' ? `<button type="button" class="repair-action" data-notification-complete="${escapeHtml(row.key)}">Mark handled</button>` : ''}
+        </article>`).join('') +
+        (!displayed.length && !status ? '<p>No notifications in this view.</p>' : '');
+    }
+
+    function resetPosNotifications() {
+      notificationRequest++;
+      notificationSnapshot = { scope: '', rows: [], read: new Set(), error: '', loading: false };
+      if (notificationDialog.open) notificationDialog.close();
+      renderPosNotifications();
+    }
+
+    async function refreshPosNotifications() {
+      const scope = notificationScope();
+      if (!scope) return;
+      if (notificationSnapshot.scope !== scope.key) {
+        notificationSnapshot = { scope: scope.key, rows: [], read: new Set(), error: '', loading: true };
+      }
+      const request = ++notificationRequest;
+      const storeSlug = state.storeId;
+      const paymentUrl = new URL(POS_SALES_ORDERS_ENDPOINT);
+      paymentUrl.searchParams.set('mode', 'payment-links');
+      paymentUrl.searchParams.set('store_code', scope.store);
+      paymentUrl.searchParams.set('unacknowledged', '1');
+      notificationSnapshot.loading = true;
+      renderPosNotifications();
+
+      const results = await Promise.allSettled([
+        notificationApi(scope),
+        fetch(paymentUrl, { cache: 'no-store', headers: posOrderApiHeaders() })
+          .then(response => parsePosApiResponse(response, 'Payments could not be loaded.')),
+        usedDeviceApiGet('transfers', { q: '', status: 'in_transit' }),
+        window.Techm8StaffAuth.callRpc('get_pos_notification_tasks', {
+          session_token: scope.token, target_store_code: scope.store
+        })
+      ]);
+      if (request !== notificationRequest || scope.key !== notificationScope()?.key) return;
+      const [website, payments, devices, tasks] = results.map(result => result.status === 'fulfilled' ? result.value : {});
+      const rows = [];
+      const add = (type, id, title, description, date, record) => {
+        rows.push({ key: `${type}:${id}`, type, id, title, description, date, record });
+      };
+      for (const booking of website.bookings || []) {
+        add('booking', booking.booking_code, 'Website repair request',
+          [booking.booking_code, booking.customer_name, booking.device_model].join(' · '), booking.created_at, booking);
+      }
+      for (const link of payments.payment_links || []) {
+        const summary = paymentNoticeSummary(link);
+        add('payment', link.link_code, summary.title,
+          `Invoice #${invoiceNumberText(link)} · ${link.customer_name || link.customer_email || 'Customer'} · ${summary.line}`, link.paid_at, link);
+      }
+      for (const transfer of website.transfers || []) {
+        if (transfer.destination_store_slug !== storeSlug) continue;
+        add('stock-transfer', transfer.id, 'Incoming stock shipment',
+          `${transfer.transfer_number} · From ${transfer.source_store_name} · ${transfer.remaining_quantity} units remaining`, transfer.dispatched_at, transfer);
+      }
+      for (const transfer of devices.transfers || []) {
+        if (transfer.to_store_code !== scope.store || transfer.status !== 'in_transit') continue;
+        const device = transfer.device_snapshot || {};
+        const name = [device.brand, device.model, device.storage, device.color].filter(Boolean).join(' ');
+        add('device-transfer', transfer.transfer_code, 'Incoming device',
+          `${name || transfer.device_code} · From ${transfer.from_store_name}`, transfer.sent_at, transfer);
+      }
+      for (const listing of tasks.listings || []) {
+        add('listing', listing.device_code, 'Device listing needs details',
+          `${listing.name} · ${listing.blockers.join(' · ')}`, listing.created_at, listing);
+      }
+      if (tasks.tracker) {
+        const { week_start: week, reset_id: reset } = tasks.tracker;
+        add('tracker', `${week}:${reset}`, 'Weekly Tracker ready', `Week of ${week}`, `${week}T00:00:00+10:00`, null);
+      }
+
+      const sourceTypes = [['booking', 'stock-transfer'], ['payment'], ['device-transfer'], ['listing', 'tracker']];
+      const failures = new Set(results.flatMap((result, index) => result.status === 'rejected' ? sourceTypes[index] : []));
+      rows.push(...notificationSnapshot.rows.filter(row => failures.has(row.type)));
+      let read = notificationSnapshot.read;
+      let readFailed = false;
+      try {
+        if (rows.length) {
+          const status = await notificationApi(scope, { action: 'read-status', keys: rows.map(row => row.key) });
+          read = new Set(status.read_keys || []);
+        }
+      } catch (error) {
+        console.error(error);
+        readFailed = true;
+      }
+      if (request !== notificationRequest || scope.key !== notificationScope()?.key) return;
+      rows.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+      notificationSnapshot = { scope: scope.key, rows, read, loading: false,
+        error: failures.size || readFailed ? 'Some notifications could not be refreshed. Try Refresh.' : '' };
+      renderPosNotifications();
+    }
+
+    async function openPosNotification(row, scope) {
+      if (!notificationSnapshot.read.has(row.key)) {
+        await notificationApi(scope, { action: 'mark-read', key: row.key });
+        if (scope.key !== notificationScope()?.key) return;
+        notificationRequest++;
+        notificationSnapshot.loading = false;
+        notificationSnapshot.read.add(row.key);
+        renderPosNotifications();
+      }
+      if (row.type === 'booking') {
+        const booking = row.record;
+        notificationDialog.dataset.detail = row.key;
+        notificationContent.innerHTML = `<div class="pos-notification-booking">
+          <button type="button" class="repair-action" data-notification-back>Back to notifications</button>
+          <h3>${escapeHtml(booking.booking_code)} · ${escapeHtml(booking.customer_name)}</h3>
+          <dl>${[
+            ['Phone', booking.phone], ['Email', booking.email],
+            ['Preferred contact', booking.preferred_contact_method],
+            ['Device', [booking.brand, booking.device_model].filter(Boolean).join(' ')],
+            ['Issue', booking.issue_description],
+            ['Preferred appointment', [booking.preferred_date, booking.preferred_time].filter(Boolean).join(' ')],
+            ['Status', booking.status]
+          ].map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value || '—')}</dd>`).join('')}</dl>
+          <button type="button" class="repair-action primary" data-notification-complete="${escapeHtml(row.key)}">Mark handled</button>
+        </div>`;
+        return;
+      }
+
+      notificationDialog.close();
+      if (row.type === 'payment') await viewInvoiceById(row.record.order_id);
+      if (row.type === 'stock-transfer') await openTransferDetail(row.id);
+      if (row.type === 'device-transfer') {
+        state.usedDeviceTab = 'transfers';
+        state.usedDeviceSearch = '';
+        await setActiveView('used-devices');
+        if (notificationScope()?.key === scope.key) await receiveUsedDeviceTransfer(row.id);
+      }
+      if (row.type === 'listing') {
+        state.usedDeviceTab = 'inventory';
+        state.usedDeviceSearch = '';
+        state.usedDeviceStatus = '';
+        await setActiveView('used-devices');
+        if (notificationScope()?.key === scope.key) {
+          openUsedDeviceDetail(row.id);
+          els.usedDeviceDetailBody.querySelector('#usedDeviceWebsite')?.scrollIntoView({ block: 'nearest' });
+        }
+      }
+      if (row.type === 'tracker') openInternalTool('daily-report', `&tracker_store=${encodeURIComponent(scope.store)}`);
+    }
+
+    notificationBell.addEventListener('click', () => {
+      if (!notificationScope()) return;
+      notificationDialog.showModal();
+      refreshPosNotifications().catch(console.error);
+    });
+    notificationDialog.addEventListener('close', () => {
+      delete notificationDialog.dataset.detail;
+      notificationBell.focus();
+    });
+    notificationUnreadOnly.addEventListener('change', renderPosNotifications);
+    window.addEventListener('storage', event => {
+      if (event.key === 'techm8-pos-tracker-submitted') refreshPosNotifications().catch(console.error);
+    });
+    document.getElementById('posNotificationRefresh').addEventListener('click', () => {
+      delete notificationDialog.dataset.detail;
+      refreshPosNotifications().catch(console.error);
+    });
+    notificationContent.addEventListener('click', async event => {
+      if (event.target.closest('[data-notification-back]')) {
+        delete notificationDialog.dataset.detail;
+        renderPosNotifications();
+        return;
+      }
+      const button = event.target.closest('[data-notification-open], [data-notification-complete]');
+      const scope = notificationScope();
+      const row = notificationSnapshot.rows.find(item =>
+        item.key === (button?.dataset.notificationOpen || button?.dataset.notificationComplete));
+      if (!row || !scope || scope.key !== notificationSnapshot.scope) return;
+      button.disabled = true;
+      try {
+        if (button.dataset.notificationOpen) {
+          await openPosNotification(row, scope);
+        } else {
+          if (row.type === 'payment') {
+            if (!await acknowledgePaymentNotice(row.id)) return;
+          } else {
+            await notificationApi(scope, { action: 'complete-booking', key: row.key });
+          }
+          if (scope.key !== notificationScope()?.key) return;
+          delete notificationDialog.dataset.detail;
+          notificationSnapshot.rows = notificationSnapshot.rows.filter(item => item.key !== row.key);
+          await refreshPosNotifications();
+        }
+      } catch (error) {
+        showToast(error.message || 'The notification could not be updated.');
+      } finally {
+        button.disabled = false;
+      }
+    });
+
     window.setInterval(() => {
       if (!localDashboardTestMode && !localTransferTestMode && !localCatalogTestMode) {
         enforceBusinessDateRollover().catch(console.error);
@@ -28826,11 +29116,13 @@
     window.setInterval(() => {
       if (!localDashboardTestMode && !localTransferTestMode && !localCatalogTestMode) {
         checkPaymentLinkUpdates().catch(console.error);
+        if (document.visibilityState === 'visible' && !localShiftTestMode) refreshPosNotifications().catch(console.error);
       }
     }, 60000);
     window.setTimeout(() => {
       if (!localDashboardTestMode && !localTransferTestMode && !localCatalogTestMode) {
         checkPaymentLinkUpdates().catch(console.error);
+        if (document.visibilityState === 'visible' && !localShiftTestMode) refreshPosNotifications().catch(console.error);
       }
     }, 8000);
   </script>
