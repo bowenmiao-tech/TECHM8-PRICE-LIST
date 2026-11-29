@@ -9437,7 +9437,7 @@
             <div class="perf-panel-head">
               <div>
                 <h2 class="perf-panel-title"><i class="bi bi-search"></i> Find an Invoice</h2>
-                <div class="perf-panel-sub">Latest 20 invoices from this store, or choose a date.</div>
+                <div class="perf-panel-sub">Latest 20 invoices from this store. Choose a date or enter an invoice number.</div>
               </div>
               <div id="invoiceResultCount" class="invoice-result-count"></div>
             </div>
@@ -9448,6 +9448,13 @@
               </label>
               <button id="invoiceLookupLatestBtn" class="repair-action" type="button">Recent 20</button>
             </div>
+            <form id="invoiceNumberForm" class="invoice-toolbar">
+              <div class="search-wrap">
+                <i class="bi bi-search"></i>
+                <input id="invoiceNumberInput" class="search-input" type="search" inputmode="numeric" aria-label="Invoice number" placeholder="Enter full invoice number">
+              </div>
+              <button class="repair-action primary" type="submit">Find invoice</button>
+            </form>
             <div id="invoiceList" class="invoice-list"></div>
           </section>
         </div>
@@ -10630,6 +10637,7 @@
       previousPosView: 'target',
       activeInternalTool: '',
       invoiceLookupDate: '',
+      invoiceLookupNumber: '',
       invoiceLookupRequest: 0,
       invoiceDateFrom: brisbaneDateIso(),
       invoiceDateTo: brisbaneDateIso(),
@@ -10805,6 +10813,7 @@
       transferModalSubtitle: document.getElementById('transferModalSubtitle'),
       transferModalBody: document.getElementById('transferModalBody'),
       transferModalClose: document.getElementById('transferModalClose'),
+      invoiceNumberInput: document.getElementById('invoiceNumberInput'),
       invoiceLookupDateInput: document.getElementById('invoiceLookupDateInput'),
       invoiceLookupLatestBtn: document.getElementById('invoiceLookupLatestBtn'),
       invoiceReloadBtn: document.getElementById('invoiceReloadBtn'),
@@ -12167,6 +12176,8 @@
         clearActiveShiftCache();
         state.invoiceLookupDate = '';
         els.invoiceLookupDateInput.value = '';
+        state.invoiceLookupNumber = '';
+        els.invoiceNumberInput.value = '';
         state.invoiceOrders = [];
         state.refundOrder = null;
         state.lastCompletedOrder = null;
@@ -24368,7 +24379,7 @@
     function renderInvoiceHistory() {
       if (!els.invoiceList) return;
       renderInvoiceDateControls();
-      els.invoiceLookupLatestBtn.disabled = !state.invoiceLookupDate;
+      els.invoiceLookupLatestBtn.disabled = !state.invoiceLookupDate && !state.invoiceLookupNumber;
       const orders = uniqueInvoiceOrders(state.invoiceOrders);
       els.invoiceResultCount.textContent = state.invoiceLoading
         ? 'Loading...'
@@ -24379,8 +24390,11 @@
         return;
       }
       if (!orders.length) {
+        const emptyMessage = state.invoiceLookupNumber ? 'No matching invoice at this store'
+          : state.invoiceLookupDate ? 'No invoices for the selected date at this store'
+          : 'No recent invoices at this store';
         els.invoiceList.innerHTML = `
-          <div class="empty-state"><div><div class="cart-empty-icon"><i class="bi bi-receipt"></i></div><strong>${state.invoiceLookupDate ? 'No invoices for the selected date at this store' : 'No recent invoices at this store'}</strong></div></div>
+          <div class="empty-state"><div><div class="cart-empty-icon"><i class="bi bi-receipt"></i></div><strong>${emptyMessage}</strong></div></div>
         `;
         return;
       }
@@ -24433,6 +24447,7 @@
       if (!els.invoiceList) return;
       const request = ++state.invoiceLookupRequest;
       const date = state.invoiceLookupDate;
+      const number = state.invoiceLookupNumber;
       const storeCode = repairTicketStoreCode();
       const auth = window.Techm8StaffAuth;
       const token = auth?.getToken();
@@ -24454,6 +24469,17 @@
       }
 
       try {
+        if (number) {
+          const { order } = await auth.callRpc('find_pos_invoice_by_number', {
+            session_token: token,
+            target_store_code: storeCode,
+            target_invoice_number: number
+          });
+          if (isCurrentLookup() && order?.store_db_code === storeCode &&
+              String(order.invoice_number) === number) state.invoiceOrders = [order];
+          return;
+        }
+
         const orders = [];
         const headers = posOrderApiHeaders();
         let offset = 0;
@@ -27647,11 +27673,32 @@
     });
     els.invoiceLookupDateInput.addEventListener('change', event => {
       state.invoiceLookupDate = event.target.value;
+      state.invoiceLookupNumber = '';
+      els.invoiceNumberInput.value = '';
       loadInvoiceHistory();
     });
     els.invoiceLookupLatestBtn.addEventListener('click', () => {
       els.invoiceLookupDateInput.value = '';
       state.invoiceLookupDate = '';
+      els.invoiceNumberInput.value = '';
+      state.invoiceLookupNumber = '';
+      loadInvoiceHistory();
+    });
+    els.invoiceNumberInput.addEventListener('input', () => {
+      if (!state.invoiceLookupNumber) return;
+      state.invoiceLookupNumber = '';
+      loadInvoiceHistory();
+    });
+    document.getElementById('invoiceNumberForm').addEventListener('submit', event => {
+      event.preventDefault();
+      const number = els.invoiceNumberInput.value.trim().replace(/^#/, '');
+      if (!/^[1-9][0-9]{0,18}$/.test(number)) {
+        showToast('Enter a complete invoice number.');
+        return;
+      }
+      state.invoiceLookupDate = '';
+      els.invoiceLookupDateInput.value = '';
+      state.invoiceLookupNumber = number;
       loadInvoiceHistory();
     });
     els.invoiceDateFromInput.addEventListener('change', event => {
