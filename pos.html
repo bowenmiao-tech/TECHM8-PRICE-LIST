@@ -9437,16 +9437,17 @@
             <div class="perf-panel-head">
               <div>
                 <h2 class="perf-panel-title"><i class="bi bi-search"></i> Find an Invoice</h2>
-                <div class="perf-panel-sub">Latest 20 invoices &middot; search all dates.</div>
+                <div class="perf-panel-sub">Search this store by exact invoice number.</div>
               </div>
               <div id="invoiceResultCount" class="invoice-result-count"></div>
             </div>
-            <div class="invoice-toolbar">
+            <form id="invoiceSearchForm" class="invoice-toolbar">
               <div class="search-wrap">
                 <i class="bi bi-search"></i>
-                <input id="invoiceSearchInput" class="search-input" type="search" placeholder="Invoice / customer / phone / ticket / product">
+                <input id="invoiceSearchInput" class="search-input" type="search" inputmode="numeric" aria-label="Invoice number" placeholder="Enter full invoice number">
               </div>
-            </div>
+              <button class="repair-action primary" type="submit">Find invoice</button>
+            </form>
             <div id="invoiceList" class="invoice-list"></div>
           </section>
         </div>
@@ -10629,6 +10630,7 @@
       previousPosView: 'target',
       activeInternalTool: '',
       invoiceSearch: '',
+      invoiceLookupRequest: 0,
       invoiceDateFrom: brisbaneDateIso(),
       invoiceDateTo: brisbaneDateIso(),
       invoiceDatePreset: 'today',
@@ -12162,6 +12164,8 @@
         closeStocktakeEditor();
         closeProductVariantModal();
         clearActiveShiftCache();
+        state.invoiceSearch = '';
+        els.invoiceSearchInput.value = '';
         state.invoiceOrders = [];
         state.refundOrder = null;
         state.lastCompletedOrder = null;
@@ -24374,7 +24378,7 @@
       }
       if (!orders.length) {
         els.invoiceList.innerHTML = `
-          <div class="empty-state"><div><div class="cart-empty-icon"><i class="bi bi-receipt"></i></div><strong>No matching invoices</strong><div>Try another date, invoice number, customer, phone, ticket, or product.</div></div></div>
+          <div class="empty-state"><div><div class="cart-empty-icon"><i class="bi bi-receipt"></i></div><strong>${state.invoiceSearch ? 'No matching invoice at this store' : 'Enter the full invoice number'}</strong></div></div>
         `;
         return;
       }
@@ -24425,25 +24429,33 @@
 
     async function loadInvoiceHistory() {
       if (!els.invoiceList) return;
-      state.invoiceLoading = true;
+      const request = ++state.invoiceLookupRequest;
+      const invoiceNumber = state.invoiceSearch;
+      const storeCode = repairTicketStoreCode();
+      const auth = window.Techm8StaffAuth;
+      const token = auth?.getToken();
+      const isCurrentLookup = () => request === state.invoiceLookupRequest &&
+        storeCode === repairTicketStoreCode() && token === auth?.getToken();
+      state.invoiceOrders = [];
+      state.invoiceLoading = Boolean(invoiceNumber && token);
       renderInvoiceHistory();
-      const url = new URL(POS_SALES_ORDERS_ENDPOINT);
-      url.searchParams.set('store_code', repairTicketStoreCode());
-      url.searchParams.set('q', state.invoiceSearch || '');
-      url.searchParams.set('limit', String(state.invoiceSearch.trim() ? 50 : 20));
+      if (!state.invoiceLoading) return;
+
       try {
-        const response = await fetch(url.toString(), { headers: posOrderApiHeaders() });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok || payload.ok === false) throw new Error(payload.message || 'Invoice search failed.');
-        const currentStoreCode = repairTicketStoreCode().toLowerCase();
-        state.invoiceOrders = (Array.isArray(payload.orders) ? payload.orders : [])
-          .filter(order => String(order && order.store_db_code || '').trim().toLowerCase() === currentStoreCode);
+        const { order } = await auth.callRpc('find_pos_invoice_by_number', {
+          session_token: token,
+          target_store_code: storeCode,
+          target_invoice_number: invoiceNumber
+        });
+        if (isCurrentLookup() && order && order.store_db_code === storeCode &&
+            String(order.invoice_number) === invoiceNumber) state.invoiceOrders = [order];
       } catch (error) {
-        console.error(error);
-        showToast(error.message || 'Invoice history unavailable.');
+        if (isCurrentLookup()) showToast(error.message || 'Invoice search failed.');
       } finally {
-        state.invoiceLoading = false;
-        renderInvoiceHistory();
+        if (isCurrentLookup()) {
+          state.invoiceLoading = false;
+          renderInvoiceHistory();
+        }
       }
     }
 
@@ -27614,10 +27626,19 @@
       state.performanceOpen[type] = !state.performanceOpen[type];
       renderPerformanceReport();
     });
-    els.invoiceSearchInput.addEventListener('input', event => {
-      state.invoiceSearch = event.target.value;
-      clearTimeout(loadInvoiceHistory.searchTimer);
-      loadInvoiceHistory.searchTimer = setTimeout(loadInvoiceHistory, 300);
+    els.invoiceSearchInput.addEventListener('input', () => {
+      state.invoiceSearch = '';
+      loadInvoiceHistory();
+    });
+    document.getElementById('invoiceSearchForm').addEventListener('submit', event => {
+      event.preventDefault();
+      const invoiceNumber = els.invoiceSearchInput.value.trim().replace(/^#/, '');
+      if (!/^[1-9][0-9]{0,18}$/.test(invoiceNumber)) {
+        showToast('Enter a complete invoice number.');
+        return;
+      }
+      state.invoiceSearch = invoiceNumber;
+      loadInvoiceHistory();
     });
     els.invoiceDateFromInput.addEventListener('change', event => {
       state.invoiceDateFrom = event.target.value;
