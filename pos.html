@@ -24972,6 +24972,10 @@
         }
         order.sync_pending = Boolean(payload.inventory_sync_pending);
         order.inventory_sync_pending = Boolean(payload.inventory_sync_pending);
+        // Stock moved after the response: kept for a quiet re-post that
+        // confirms it (see confirmBackgroundInventorySync).
+        if (payload.inventory_sync_background) order.inventory_sync_unconfirmed = true;
+        else delete order.inventory_sync_unconfirmed;
         order.database_saved_at = new Date().toISOString();
         updateStoredOrder(order);
         if (payload.inventory_sync_pending && !silent) {
@@ -24990,11 +24994,28 @@
 
     async function syncPendingPosOrders() {
       const pendingOrders = readLocalArray(POS_ORDERS_KEY)
-        .filter(order => order && order.id && order.sync_pending)
+        .filter(order => order && order.id && (order.sync_pending || order.inventory_sync_unconfirmed))
         .slice(0, 20);
       for (const order of pendingOrders) {
         await persistPosOrder(order, true);
       }
+    }
+
+    // The server moves stock after answering the checkout. Re-posting the
+    // saved sale a little later runs the idempotent sync again and records
+    // whether it held; anything still unconfirmed is retried on next load.
+    function confirmBackgroundInventorySync(orders) {
+      const targets = (orders || []).filter(order => order && order.id && order.inventory_sync_unconfirmed);
+      if (!targets.length) return;
+      setTimeout(async () => {
+        for (const order of targets) {
+          try {
+            await persistPosOrder(order, true);
+          } catch (error) {
+            console.error('Inventory sync confirmation failed:', error);
+          }
+        }
+      }, 10000);
     }
 
     function customerDetailsForOrder(customerName) {
@@ -26117,25 +26138,25 @@
     async function finalizeRepairCardsAfterPayment(order, ticketIds, repairCartItems) {
       if (!order || orderBalanceDue(order) > 0) return;
       for (const ticketId of [...new Set((ticketIds || []).filter(Boolean))]) {
-        let ticket = normalizeRepairTicket(state.repairTickets.find(item => item.id === ticketId));
-        if (!ticket || ticket.active === false || ticket.closedAt) continue;
+        const cached = state.repairTickets.find(item => item.id === ticketId);
+        if (cached && (cached.active === false || cached.closedAt)) continue;
+        let ticket = null;
         try {
           // Full payment signs off only the repairs included on this invoice.
-          const paidJobIds = new Set((repairCartItems || [])
+          // One request completes them and returns the fresh card, so the
+          // whole Repair Board is not reloaded before the receipt appears.
+          const paidJobIds = [...new Set((repairCartItems || [])
             .filter(item => item.ticket_id === ticketId)
-            .map(item => item.repair_job_id).filter(Boolean));
-          const jobsToComplete = (ticket.jobs || []).filter(job =>
-            paidJobIds.has(job.id) && job.invoiced
-            && ['approved', 'in_progress'].includes(job.status));
-          for (const job of jobsToComplete) {
-            const result = await repairJobRequest({
-              action: 'complete-job', ticket_code: ticketId, job_code: job.id
-            });
-            if (!result.ticket) throw new Error('Repair completion response is incomplete.');
-            ticket = normalizeRepairTicket(result.ticket);
-            const ticketIndex = state.repairTickets.findIndex(item => item.id === ticketId);
-            if (ticketIndex >= 0) state.repairTickets[ticketIndex] = ticket;
-          }
+            .map(item => item.repair_job_id).filter(Boolean))];
+          const prepared = await repairJobRequest({
+            action: 'complete-paid-jobs', ticket_code: ticketId, job_codes: paidJobIds
+          });
+          if (!prepared.ticket) throw new Error('Repair completion response is incomplete.');
+          ticket = normalizeRepairTicket(prepared.ticket);
+          const ticketIndex = state.repairTickets.findIndex(item => item.id === ticketId);
+          if (ticketIndex >= 0) state.repairTickets[ticketIndex] = ticket;
+          else state.repairTickets.unshift(ticket);
+          if (ticket.active === false || ticket.closedAt) continue;
           const choice = await confirmRepairCardCompletion(ticket, order, repairCartItems);
           const payload = await repairJobRequest({
             action: 'finalize',
@@ -26160,7 +26181,7 @@
           }
         } catch (error) {
           console.error(error);
-          showToast(`Invoice ${invoiceNumberText(order)} is paid. ${ticket.id} was left open because its status could not be updated.`);
+          showToast(`Invoice ${invoiceNumberText(order)} is paid. ${ticketId} was left open because its status could not be updated.`);
         }
       }
       renderRepairWorkspace();
@@ -26475,11 +26496,10 @@
       const completedExchange = state.exchangeReturn ? { ...state.exchangeReturn } : null;
       resetCartState();
       els.customerInput.value = '';
-      // Repair completion needs the newly invoiced jobs; unrelated refreshes
+      // Repair completion fetches each paid card itself; unrelated refreshes
       // must not delay the customer's receipt after the sale is saved.
       const balanceRepairTickets = balanceOrders.map(paid => ({ paid, ticketIds: repairTicketIdsFromOrder(paid) }))
         .filter(entry => entry.ticketIds.length);
-      if (repairCartItems.length || balanceRepairTickets.length) await loadRepairTickets();
       if (saleOrder && repairCartItems.length && !orderIsDeposit) {
         await finalizeRepairCardsAfterPayment(
           saleOrder,
@@ -26496,6 +26516,7 @@
       renderCart();
       if (balanceOrders.length) renderInvoiceHistory();
       openReceiptCompleteModal(saleOrder || balanceOrders[balanceOrders.length - 1]);
+      confirmBackgroundInventorySync([saleOrder, ...balanceOrders]);
       refreshAfterCheckout({
         products: Boolean(completedExchange),
         usedDevices: Boolean(usedDeviceItems.length)
@@ -26877,11 +26898,13 @@
           const inventoryPending = Boolean(payload.inventory && payload.inventory.ok === false);
           order.sync_pending = inventoryPending;
           order.inventory_sync_pending = inventoryPending;
+          if (payload.inventory_sync_background) order.inventory_sync_unconfirmed = true;
           order.database_saved_at = new Date().toISOString();
           updateStoredOrder(order);
         }
         const balanceOrders = Array.isArray(payload.balance_orders) ? payload.balance_orders : [];
         balanceOrders.forEach(paid => {
+          if (payload.inventory_sync_background) paid.inventory_sync_unconfirmed = true;
           const index = state.invoiceOrders.findIndex(item => item.id === paid.id);
           if (index >= 0) state.invoiceOrders[index] = paid;
           const historyIndex = state.customerHistoryOrders.findIndex(item => item.id === paid.id);

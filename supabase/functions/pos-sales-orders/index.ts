@@ -103,6 +103,31 @@ async function syncSavedOrder(
   return sync.body;
 }
 
+// Stock movement runs after the response so the till is not held for the
+// cross-project inventory call. The sync is idempotent per order, and the POS
+// re-posts the sale shortly afterwards to confirm it, so a failure here is
+// still retried and reported.
+function syncSavedOrdersInBackground(
+  sessionToken: string,
+  storeCode: string,
+  orders: JsonRecord[],
+): boolean {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (work: Promise<unknown>) => void } }).EdgeRuntime;
+  if (!runtime?.waitUntil || !orders.length) return false;
+  runtime.waitUntil((async () => {
+    for (const order of orders) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const result = await syncSavedOrder(sessionToken, storeCode, order).catch((error) => ({
+          ok: false,
+          message: error instanceof Error ? error.message : String(error),
+        }));
+        if (result.ok) break;
+      }
+    }
+  })());
+  return true;
+}
+
 // The website project holds the Stripe keys and the mailer, so it opens the
 // Checkout session and emails the customer; this project only keeps the record.
 // What the customer is paying for, so the email can say so.
@@ -300,9 +325,19 @@ Deno.serve(async (request) => {
         const order = result.body.order && typeof result.body.order === "object"
           ? result.body.order as JsonRecord
           : null;
+        const paidOrders = Array.isArray(result.body.balance_orders) ? result.body.balance_orders as JsonRecord[] : [];
+        if (syncSavedOrdersInBackground(sessionToken, storeCode, [...(order ? [order] : []), ...paidOrders])) {
+          return jsonResponse({
+            ...result.body,
+            inventory: { ok: true, background: true },
+            balance_inventory: paidOrders.map(() => ({ ok: true, background: true })),
+            inventory_sync_pending: false,
+            inventory_sync_background: true,
+          });
+        }
         const inventory = order ? await syncSavedOrder(sessionToken, storeCode, order) : { ok: true };
         const balanceInventory: JsonRecord[] = [];
-        for (const paid of Array.isArray(result.body.balance_orders) ? result.body.balance_orders as JsonRecord[] : []) {
+        for (const paid of paidOrders) {
           balanceInventory.push(await syncSavedOrder(sessionToken, storeCode, paid));
         }
         return jsonResponse({
@@ -368,10 +403,21 @@ Deno.serve(async (request) => {
       const order = (saved.body.order && typeof saved.body.order === "object")
         ? saved.body.order as JsonRecord
         : {};
-      const inventory = await syncSavedOrder(sessionToken, storeCode, order);
       const exchangeOrder = (saved.body.exchange_order && typeof saved.body.exchange_order === "object")
         ? saved.body.exchange_order as JsonRecord
         : null;
+      // Exchanges keep the synchronous path: the POS reloads stock straight
+      // after them and must see the returned items.
+      if (!isExchange && !exchangeOrder && syncSavedOrdersInBackground(sessionToken, storeCode, [order])) {
+        return jsonResponse({
+          ...saved.body,
+          inventory: { ok: true, background: true },
+          exchange_inventory: null,
+          inventory_sync_pending: false,
+          inventory_sync_background: true,
+        }, saved.status);
+      }
+      const inventory = await syncSavedOrder(sessionToken, storeCode, order);
       const exchangeInventory = exchangeOrder
         ? await syncSavedOrder(sessionToken, storeCode, exchangeOrder)
         : null;

@@ -79,6 +79,60 @@ async function rpcJson(request: Request, rpcName: string, payload: JsonRecord): 
   });
 }
 
+async function rpcBody(request: Request, rpcName: string, payload: JsonRecord): Promise<JsonRecord> {
+  const response = await callRpc(request, rpcName, payload);
+  const body = await response.json().catch(() => ({})) as JsonRecord;
+  if (!response.ok || body.ok === false) {
+    throw new Error(String(body.message || "The repair could not be saved."));
+  }
+  return body;
+}
+
+// After checkout: mark the repairs paid on this invoice complete and return
+// the fresh card, in one browser round trip instead of a full Repair Board
+// reload plus one request per job.
+async function completePaidJobs(
+  request: Request,
+  sessionToken: string,
+  actor: JsonRecord,
+  storeCode: string,
+  jobPayload: JsonRecord,
+): Promise<Response> {
+  const ticketCode = String(jobPayload.ticket_code || "").trim();
+  if (!ticketCode) return jsonResponse({ ok: false, message: "ticket_code is required." }, 400);
+  const jobCodes = new Set(
+    (Array.isArray(jobPayload.job_codes) ? jobPayload.job_codes : [])
+      .map((code) => String(code || "").trim())
+      .filter(Boolean),
+  );
+  const actorStore = String(actor.store_code || storeCode);
+  const fetchTicket = () => rpcBody(request, "get_pos_repair_ticket_for_store", {
+    session_token: sessionToken,
+    target_store_code: actorStore,
+    target_ticket_code: ticketCode,
+  });
+  let result = await fetchTicket();
+  const ticket = (result.ticket || {}) as JsonRecord;
+  const jobs = Array.isArray(ticket.jobs) ? ticket.jobs as JsonRecord[] : [];
+  const toComplete = jobs.filter((job) =>
+    jobCodes.has(String(job.id || ""))
+    && job.invoiced === true
+    && ["approved", "in_progress"].includes(String(job.status || ""))
+  );
+  for (const job of toComplete) {
+    result = await rpcBody(request, "complete_pos_repair_ticket_job", {
+      session_token: sessionToken,
+      payload: {
+        ticket_code: ticketCode,
+        job_code: String(job.id),
+        store_code: actorStore,
+        staff_name: String(actor.staff_name || ""),
+      },
+    });
+  }
+  return jsonResponse({ ok: true, ticket: result.ticket || null, completed: toComplete.map((job) => job.id) });
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
@@ -128,6 +182,9 @@ Deno.serve(async (request) => {
       }
       const actor = await authorize(request, sessionToken, storeCode, String(jobPayload.staff_name || ""));
       const action = String(jobPayload.action || "add");
+      if (action === "complete-paid-jobs") {
+        return await completePaidJobs(request, sessionToken, actor, storeCode, jobPayload);
+      }
       const rpcName = ["create-memo", "save-memo", "finish-memo", "move-memo"].includes(action)
         ? "manage_pos_repair_memo"
         : action === "update"
