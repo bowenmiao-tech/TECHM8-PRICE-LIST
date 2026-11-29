@@ -9437,17 +9437,17 @@
             <div class="perf-panel-head">
               <div>
                 <h2 class="perf-panel-title"><i class="bi bi-search"></i> Find an Invoice</h2>
-                <div class="perf-panel-sub">Search this store by exact invoice number.</div>
+                <div class="perf-panel-sub">Latest 20 invoices from this store, or choose a date.</div>
               </div>
               <div id="invoiceResultCount" class="invoice-result-count"></div>
             </div>
-            <form id="invoiceSearchForm" class="invoice-toolbar">
-              <div class="search-wrap">
-                <i class="bi bi-search"></i>
-                <input id="invoiceSearchInput" class="search-input" type="search" inputmode="numeric" aria-label="Invoice number" placeholder="Enter full invoice number">
-              </div>
-              <button class="repair-action primary" type="submit">Find invoice</button>
-            </form>
+            <div class="invoice-toolbar">
+              <label>
+                <span>Invoice date</span>
+                <input id="invoiceLookupDateInput" class="invoice-date-input" type="date">
+              </label>
+              <button id="invoiceLookupLatestBtn" class="repair-action" type="button">Recent 20</button>
+            </div>
             <div id="invoiceList" class="invoice-list"></div>
           </section>
         </div>
@@ -10629,7 +10629,7 @@
       activeView: 'target',
       previousPosView: 'target',
       activeInternalTool: '',
-      invoiceSearch: '',
+      invoiceLookupDate: '',
       invoiceLookupRequest: 0,
       invoiceDateFrom: brisbaneDateIso(),
       invoiceDateTo: brisbaneDateIso(),
@@ -10805,7 +10805,8 @@
       transferModalSubtitle: document.getElementById('transferModalSubtitle'),
       transferModalBody: document.getElementById('transferModalBody'),
       transferModalClose: document.getElementById('transferModalClose'),
-      invoiceSearchInput: document.getElementById('invoiceSearchInput'),
+      invoiceLookupDateInput: document.getElementById('invoiceLookupDateInput'),
+      invoiceLookupLatestBtn: document.getElementById('invoiceLookupLatestBtn'),
       invoiceReloadBtn: document.getElementById('invoiceReloadBtn'),
       invoiceDateFromLabel: document.getElementById('invoiceDateFromLabel'),
       invoiceDateFromInput: document.getElementById('invoiceDateFromInput'),
@@ -12164,8 +12165,8 @@
         closeStocktakeEditor();
         closeProductVariantModal();
         clearActiveShiftCache();
-        state.invoiceSearch = '';
-        els.invoiceSearchInput.value = '';
+        state.invoiceLookupDate = '';
+        els.invoiceLookupDateInput.value = '';
         state.invoiceOrders = [];
         state.refundOrder = null;
         state.lastCompletedOrder = null;
@@ -24367,6 +24368,7 @@
     function renderInvoiceHistory() {
       if (!els.invoiceList) return;
       renderInvoiceDateControls();
+      els.invoiceLookupLatestBtn.disabled = !state.invoiceLookupDate;
       const orders = uniqueInvoiceOrders(state.invoiceOrders);
       els.invoiceResultCount.textContent = state.invoiceLoading
         ? 'Loading...'
@@ -24378,7 +24380,7 @@
       }
       if (!orders.length) {
         els.invoiceList.innerHTML = `
-          <div class="empty-state"><div><div class="cart-empty-icon"><i class="bi bi-receipt"></i></div><strong>${state.invoiceSearch ? 'No matching invoice at this store' : 'Enter the full invoice number'}</strong></div></div>
+          <div class="empty-state"><div><div class="cart-empty-icon"><i class="bi bi-receipt"></i></div><strong>${state.invoiceLookupDate ? 'No invoices for the selected date at this store' : 'No recent invoices at this store'}</strong></div></div>
         `;
         return;
       }
@@ -24430,27 +24432,44 @@
     async function loadInvoiceHistory() {
       if (!els.invoiceList) return;
       const request = ++state.invoiceLookupRequest;
-      const invoiceNumber = state.invoiceSearch;
+      const date = state.invoiceLookupDate;
       const storeCode = repairTicketStoreCode();
       const auth = window.Techm8StaffAuth;
       const token = auth?.getToken();
       const isCurrentLookup = () => request === state.invoiceLookupRequest &&
         storeCode === repairTicketStoreCode() && token === auth?.getToken();
+
       state.invoiceOrders = [];
-      state.invoiceLoading = Boolean(invoiceNumber && token);
+      state.invoiceLoading = Boolean(token);
       renderInvoiceHistory();
-      if (!state.invoiceLoading) return;
+      if (!token) return;
+
+      const limit = date ? 200 : 20;
+      const url = new URL(POS_SALES_ORDERS_ENDPOINT);
+      url.searchParams.set('store_code', storeCode);
+      url.searchParams.set('limit', String(limit));
+      if (date) {
+        url.searchParams.set('from_date', date);
+        url.searchParams.set('to_date', date);
+      }
 
       try {
-        const { order } = await auth.callRpc('find_pos_invoice_by_number', {
-          session_token: token,
-          target_store_code: storeCode,
-          target_invoice_number: invoiceNumber
-        });
-        if (isCurrentLookup() && order && order.store_db_code === storeCode &&
-            String(order.invoice_number) === invoiceNumber) state.invoiceOrders = [order];
+        const orders = [];
+        const headers = posOrderApiHeaders();
+        let offset = 0;
+        while (isCurrentLookup()) {
+          if (offset) url.searchParams.set('offset', String(offset));
+          const response = await fetch(url.toString(), { headers, cache: 'no-store' });
+          const { orders: page } = await parsePosApiResponse(response, 'Invoices could not be loaded.');
+          if (!isCurrentLookup()) return;
+          if (!Array.isArray(page)) throw new Error('Invalid invoice response.');
+          orders.push(...page.filter(order => order?.store_db_code === storeCode));
+          if (!date || page.length < limit) break;
+          offset += page.length;
+        }
+        if (isCurrentLookup()) state.invoiceOrders = orders;
       } catch (error) {
-        if (isCurrentLookup()) showToast(error.message || 'Invoice search failed.');
+        if (isCurrentLookup()) showToast(error.message || 'Invoices could not be loaded.');
       } finally {
         if (isCurrentLookup()) {
           state.invoiceLoading = false;
@@ -27626,18 +27645,13 @@
       state.performanceOpen[type] = !state.performanceOpen[type];
       renderPerformanceReport();
     });
-    els.invoiceSearchInput.addEventListener('input', () => {
-      state.invoiceSearch = '';
+    els.invoiceLookupDateInput.addEventListener('change', event => {
+      state.invoiceLookupDate = event.target.value;
       loadInvoiceHistory();
     });
-    document.getElementById('invoiceSearchForm').addEventListener('submit', event => {
-      event.preventDefault();
-      const invoiceNumber = els.invoiceSearchInput.value.trim().replace(/^#/, '');
-      if (!/^[1-9][0-9]{0,18}$/.test(invoiceNumber)) {
-        showToast('Enter a complete invoice number.');
-        return;
-      }
-      state.invoiceSearch = invoiceNumber;
+    els.invoiceLookupLatestBtn.addEventListener('click', () => {
+      els.invoiceLookupDateInput.value = '';
+      state.invoiceLookupDate = '';
       loadInvoiceHistory();
     });
     els.invoiceDateFromInput.addEventListener('change', event => {
