@@ -11416,7 +11416,9 @@
       { id: 'north-lakes', code: 'NL', dbCode: 'northlakes', name: 'TechM8 North Lakes' },
       { id: 'fairfield', code: 'FF', dbCode: 'fairfield', name: 'TechM8 Fairfield' },
       { id: 'toowong', code: 'TW', dbCode: 'toowong', name: 'TechM8 Toowong' },
-      { id: 'brassall', code: 'BR', dbCode: 'brassall', name: 'TechM8 Brassall' }
+      { id: 'brassall', code: 'BR', dbCode: 'brassall', name: 'TechM8 Brassall' },
+      // Private test store: only the admin account can open it (enforced by verify_staff_store_access).
+      { id: 'demo', code: 'DM', dbCode: 'demo', name: 'DEMO', isTest: true }
     ];
 
     const POS_RECEIPT_PROFILES = {
@@ -11459,6 +11461,14 @@
         email: 'techm8.brassall@gmail.com',
         website: 'www.techm8australia.com',
         abn: ''
+      },
+      demo: {
+        name: 'DEMO (test store)',
+        address: 'Test only - not a real sale',
+        phone: '',
+        email: 'techm8contact@gmail.com',
+        website: 'www.techm8australia.com',
+        abn: ''
       }
     };
 
@@ -11471,7 +11481,7 @@
       'Joanna Chen': ['PR'],
       Lydia: [],
       Brassall: ['BR'],
-      Bowen: ['PR', 'NL', 'FF', 'TW', 'BR']
+      Bowen: ['PR', 'NL', 'FF', 'TW', 'BR', 'DM']
     };
 
     const POS_STAFF_DEFAULT_GENDERS = {
