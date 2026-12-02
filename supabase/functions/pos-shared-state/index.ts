@@ -147,6 +147,13 @@ Deno.serve(async (request) => {
         staff_name: String(actor.staff_name || ""),
       };
 
+      // Name, email and extra numbers only; the primary phone stays fixed.
+      if (bodyResource === "customer" && action === "update-profile") {
+        return await rpcResponse(request, "update_pos_customer_profile", {
+          session_token: sessionToken,
+          payload: safeData,
+        });
+      }
       if (bodyResource === "customer") {
         return await rpcResponse(request, "upsert_pos_customer", {
           session_token: sessionToken,

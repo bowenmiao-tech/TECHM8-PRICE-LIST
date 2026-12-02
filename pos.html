@@ -2364,6 +2364,75 @@
 
     .customer-history-heading h2 { margin: 0; font-size: 20px; font-weight: 950; }
 
+    .customer-history-head-actions { display: flex; align-items: center; gap: 8px; }
+
+    .customer-edit-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 0 14px;
+      border: 1px solid var(--tm-line);
+      border-radius: 10px;
+      color: #24343b;
+      background: #fff;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    .customer-edit-button:hover { border-color: rgba(7, 137, 111, .45); color: #07896f; }
+
+    #customerEditModal { z-index: 20020; }
+
+    .customer-edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .customer-edit-field { display: grid; gap: 6px; }
+
+    .customer-edit-phones { display: grid; gap: 8px; }
+    .customer-edit-phone-row { display: flex; align-items: center; gap: 8px; }
+    .customer-edit-phone-row .hold-name-input { min-height: 46px; flex: 1; }
+    .customer-edit-phone-row .hold-name-input[readonly] { color: #5b6b72; background: #f2f6f7; }
+
+    .customer-edit-phone-tag,
+    .customer-edit-phone-remove {
+      flex: 0 0 auto;
+      display: inline-grid;
+      place-items: center;
+      min-width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .customer-edit-phone-tag { padding: 0 8px; color: #07896f; background: #e8f6f2; }
+
+    .customer-edit-phone-remove {
+      border: 1px solid var(--tm-line);
+      color: var(--tm-red);
+      background: #fff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .customer-edit-add-phone {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 0 12px;
+      border: 1px dashed rgba(7, 137, 111, .5);
+      border-radius: 10px;
+      color: #07896f;
+      background: #f5fbf9;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
     .customer-history-body {
       min-height: 0;
       overflow: auto;
@@ -9812,7 +9881,10 @@
           <h2 id="customerHistoryTitle">Purchase History</h2>
           <div id="customerHistorySubtitle" class="repair-subtitle"></div>
         </div>
-        <button id="customerHistoryClose" class="modal-close" type="button" aria-label="Close purchase history"><i class="bi bi-x-lg"></i></button>
+        <div class="customer-history-head-actions">
+          <button id="customerEditBtn" class="customer-edit-button" type="button" title="Edit customer name, email and phone numbers"><i class="bi bi-pencil-square"></i> Edit</button>
+          <button id="customerHistoryClose" class="modal-close" type="button" aria-label="Close purchase history"><i class="bi bi-x-lg"></i></button>
+        </div>
       </div>
       <div class="customer-history-body">
         <div id="customerHistorySummary" class="customer-history-summary"></div>
@@ -9828,6 +9900,38 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <div id="customerEditModal" class="modal-backdrop" aria-hidden="true">
+    <form id="customerEditForm" class="special-modal hold-name-modal" role="dialog" aria-modal="true" aria-labelledby="customerEditTitle" novalidate>
+      <div class="payment-modal-header">
+        <h2 id="customerEditTitle">Edit Customer</h2>
+        <button id="customerEditClose" class="modal-close" type="button" aria-label="Close edit customer"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="hold-name-body">
+        <div class="customer-edit-row">
+          <div class="customer-edit-field">
+            <label class="hold-name-label" for="customerEditFirstName">First name <span class="required-mark">*</span></label>
+            <input id="customerEditFirstName" class="hold-name-input" type="text" maxlength="80" autocomplete="off">
+          </div>
+          <div class="customer-edit-field">
+            <label class="hold-name-label" for="customerEditLastName">Last name</label>
+            <input id="customerEditLastName" class="hold-name-input" type="text" maxlength="80" autocomplete="off">
+          </div>
+        </div>
+        <label class="hold-name-label" for="customerEditEmail">Email</label>
+        <input id="customerEditEmail" class="hold-name-input" type="email" maxlength="160" autocomplete="off" placeholder="name@example.com">
+        <span class="hold-name-label">Phone numbers</span>
+        <div id="customerEditPhones" class="customer-edit-phones"></div>
+        <button id="customerEditAddPhone" class="customer-edit-add-phone" type="button"><i class="bi bi-plus-lg"></i> Add phone</button>
+        <div class="hold-name-hint">The main number can't be changed or removed. Extra numbers must not belong to another customer.</div>
+        <div id="customerEditError" class="hold-name-error" role="alert"></div>
+      </div>
+      <div class="payment-modal-footer">
+        <button id="customerEditCancel" class="soft-action" type="button">Cancel</button>
+        <button id="customerEditSave" class="pay-action" type="submit"><i class="bi bi-check2-circle"></i> Save</button>
+      </div>
+    </form>
   </div>
 
   <div id="googleReviewModal" class="modal-backdrop" aria-hidden="true">
@@ -10985,6 +11089,18 @@
       customerHistoryBtn: document.getElementById('customerHistoryBtn'),
       customerHistoryModal: document.getElementById('customerHistoryModal'),
       customerHistoryClose: document.getElementById('customerHistoryClose'),
+      customerEditBtn: document.getElementById('customerEditBtn'),
+      customerEditModal: document.getElementById('customerEditModal'),
+      customerEditForm: document.getElementById('customerEditForm'),
+      customerEditClose: document.getElementById('customerEditClose'),
+      customerEditCancel: document.getElementById('customerEditCancel'),
+      customerEditSave: document.getElementById('customerEditSave'),
+      customerEditFirstName: document.getElementById('customerEditFirstName'),
+      customerEditLastName: document.getElementById('customerEditLastName'),
+      customerEditEmail: document.getElementById('customerEditEmail'),
+      customerEditPhones: document.getElementById('customerEditPhones'),
+      customerEditAddPhone: document.getElementById('customerEditAddPhone'),
+      customerEditError: document.getElementById('customerEditError'),
       customerHistoryTitle: document.getElementById('customerHistoryTitle'),
       customerHistorySubtitle: document.getElementById('customerHistorySubtitle'),
       customerHistorySummary: document.getElementById('customerHistorySummary'),
@@ -15851,7 +15967,8 @@
           customer && customer.email,
           customerSearchPhone(customer),
           customer && customer.alert_number,
-          customer && customer.company
+          customer && customer.company,
+          ...(customer && Array.isArray(customer.extra_phones) ? customer.extra_phones : [])
         ].filter(Boolean);
         return values.some(value => String(value).toLowerCase().includes(rawQuery)
           || (compactQuery && normalizeCustomerSearch(value).includes(compactQuery)));
@@ -16105,6 +16222,121 @@
     function closeCustomerHistory() {
       els.customerHistoryModal.classList.remove('show');
       els.customerHistoryModal.setAttribute('aria-hidden', 'true');
+    }
+
+    function customerEditPhoneDigits(value) {
+      return String(value || '').replace(/\D/g, '');
+    }
+
+    function customerEditPhoneRow(value, primary) {
+      const row = document.createElement('div');
+      row.className = 'customer-edit-phone-row';
+      row.innerHTML = primary
+        ? `<input class="hold-name-input" type="tel" readonly value="${escapeHtml(value)}" aria-label="Main phone number"><span class="customer-edit-phone-tag">Main</span>`
+        : `<input class="hold-name-input" type="tel" maxlength="30" autocomplete="off" data-extra-phone value="${escapeHtml(value)}" placeholder="Extra phone number" aria-label="Extra phone number"><button class="customer-edit-phone-remove" type="button" data-remove-phone aria-label="Remove this phone number"><i class="bi bi-trash3"></i></button>`;
+      return row;
+    }
+
+    function openCustomerEdit() {
+      const customer = selectedCustomerRecord();
+      if (!customer) {
+        showToast('Select a customer first.');
+        return;
+      }
+      const first = String(customer.first_name || customer.firstName || '').trim();
+      const last = String(customer.last_name || customer.lastName || '').trim();
+      els.customerEditFirstName.value = first || (first || last ? '' : customerSearchName(customer));
+      els.customerEditLastName.value = last;
+      els.customerEditEmail.value = String(customer.email || '').trim();
+      const primary = String(customer.phone || customer.phone_number || '').trim();
+      const extras = Array.isArray(customer.extra_phones) ? customer.extra_phones : [];
+      els.customerEditPhones.innerHTML = '';
+      // A customer without a main number gets one editable box; its first
+      // number becomes the main one when saved.
+      if (primary) els.customerEditPhones.appendChild(customerEditPhoneRow(primary, true));
+      extras.forEach(phone => els.customerEditPhones.appendChild(customerEditPhoneRow(String(phone || ''), false)));
+      if (!primary && !extras.length) els.customerEditPhones.appendChild(customerEditPhoneRow('', false));
+      els.customerEditError.textContent = '';
+      els.customerEditSave.disabled = false;
+      els.customerEditModal.classList.add('show');
+      els.customerEditModal.setAttribute('aria-hidden', 'false');
+      setTimeout(() => els.customerEditFirstName.focus(), 30);
+    }
+
+    function closeCustomerEdit() {
+      els.customerEditModal.classList.remove('show');
+      els.customerEditModal.setAttribute('aria-hidden', 'true');
+    }
+
+    function addCustomerEditPhone() {
+      const row = customerEditPhoneRow('', false);
+      els.customerEditPhones.appendChild(row);
+      row.querySelector('input').focus();
+    }
+
+    async function saveCustomerEdit(event) {
+      event.preventDefault();
+      const customer = selectedCustomerRecord();
+      if (!customer) return closeCustomerEdit();
+      const firstName = els.customerEditFirstName.value.trim();
+      const lastName = els.customerEditLastName.value.trim();
+      const email = els.customerEditEmail.value.trim();
+      const primaryDigits = customerEditPhoneDigits(customer.phone || customer.phone_number);
+      const extraPhones = [];
+      const seen = new Set(primaryDigits ? [primaryDigits] : []);
+      let error = '';
+      if (!firstName) error = 'First name is required.';
+      else if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) error = 'Email address is not valid.';
+      if (!error) {
+        for (const input of els.customerEditPhones.querySelectorAll('[data-extra-phone]')) {
+          const value = input.value.trim();
+          const digits = customerEditPhoneDigits(value);
+          if (!digits) continue;
+          if (digits.length < 6) { error = `Phone number ${value} is too short.`; break; }
+          if (seen.has(digits)) { error = `Phone number ${value} is entered twice.`; break; }
+          seen.add(digits);
+          extraPhones.push(value);
+        }
+      }
+      if (error) {
+        els.customerEditError.textContent = error;
+        return;
+      }
+      els.customerEditError.textContent = '';
+      els.customerEditSave.disabled = true;
+      try {
+        const payload = await postSharedState('customer', 'update-profile', {
+          id: String(customer.id || ''),
+          staff_name: state.selectedStaffName,
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          extra_phones: extraPhones
+        });
+        const saved = payload.customer || {};
+        // Keep the local copies in step so search and the cart show the new name.
+        Object.assign(customer, saved, { sync_pending: false });
+        const cached = readLocalArray(POS_CUSTOMERS_KEY);
+        const cachedIndex = cached.findIndex(item => String(item && item.id || '') === String(customer.id || ''));
+        if (cachedIndex >= 0) {
+          cached[cachedIndex] = { ...cached[cachedIndex], ...saved, sync_pending: false };
+          localStorage.setItem(POS_CUSTOMERS_KEY, JSON.stringify(cached));
+        }
+        if (String(state.selectedCustomerId) === String(customer.id || '')) {
+          els.customerInput.value = customerSearchName(customer);
+        }
+        const phone = String(customer.phone || customer.phone_number || '').trim();
+        els.customerHistoryTitle.textContent = customerSearchName(customer) || 'Purchase History';
+        els.customerHistorySubtitle.textContent = [phone, storeById(state.storeId).name].filter(Boolean).join(' · ');
+        updateCustomerHistoryButton();
+        closeCustomerEdit();
+        showToast('Customer details saved.');
+      } catch (saveError) {
+        console.error(saveError);
+        els.customerEditError.textContent = saveError.message || 'Customer could not be saved.';
+      } finally {
+        els.customerEditSave.disabled = false;
+      }
     }
 
     async function openCustomerHistoryInvoice(orderId) {
@@ -28135,6 +28367,18 @@
     });
     els.customerHistoryBtn.addEventListener('click', openCustomerHistory);
     els.customerHistoryClose.addEventListener('click', closeCustomerHistory);
+    els.customerEditBtn.addEventListener('click', openCustomerEdit);
+    els.customerEditClose.addEventListener('click', closeCustomerEdit);
+    els.customerEditCancel.addEventListener('click', closeCustomerEdit);
+    els.customerEditForm.addEventListener('submit', saveCustomerEdit);
+    els.customerEditAddPhone.addEventListener('click', addCustomerEditPhone);
+    els.customerEditPhones.addEventListener('click', event => {
+      const remove = event.target.closest('[data-remove-phone]');
+      if (remove) remove.closest('.customer-edit-phone-row').remove();
+    });
+    els.customerEditModal.addEventListener('click', event => {
+      if (event.target === els.customerEditModal) closeCustomerEdit();
+    });
     els.customerHistoryModal.addEventListener('click', event => {
       if (event.target === els.customerHistoryModal) closeCustomerHistory();
     });
@@ -28727,7 +28971,9 @@
       if (event.key === 'Escape' && els.googleReviewModal.classList.contains('show')) {
         closeGoogleReviewModal();
       }
-      if (event.key === 'Escape' && els.customerHistoryModal.classList.contains('show')) {
+      if (event.key === 'Escape' && els.customerEditModal.classList.contains('show')) {
+        closeCustomerEdit();
+      } else if (event.key === 'Escape' && els.customerHistoryModal.classList.contains('show')) {
         closeCustomerHistory();
       }
       if (event.key === 'Escape' && els.repairCardModal.classList.contains('show') && !state.repairCard.saving) {
