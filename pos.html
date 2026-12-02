@@ -12230,6 +12230,9 @@
     }
 
     async function verifySignedInStoreAccess(storeId) {
+      if (storeId === 'demo' && !window.Techm8DemoSandbox) {
+        return signedInStaffEmail() === POS_ADMIN_EMAIL ? { ok: true } : { ok: false, message: 'DEMO is available to the admin account only.' };
+      }
       const store = posStores.find(item => item.id === storeId);
       if (!store) return { ok: false, message: 'The selected shop is unavailable.' };
       if (localDashboardTestMode || localTransferTestMode || localCatalogTestMode) return { ok: true };
@@ -12287,7 +12290,19 @@
         : 'Switch user';
     }
 
+    function clearLegacyDemoContext() {
+      if (localStorage.getItem(POS_STORE_KEY) === 'demo') localStorage.removeItem(POS_STORE_KEY);
+      if (readLocalJson(POS_ACTIVE_SHIFT_KEY, null)?.storeId === 'demo') localStorage.removeItem(POS_ACTIVE_SHIFT_KEY);
+      if (readLocalJson(POS_VERIFIED_STAFF_CONTEXT_KEY, null)?.storeId === 'demo') localStorage.removeItem(POS_VERIFIED_STAFF_CONTEXT_KEY);
+    }
+
     function setCurrentStore(storeId, reloadProducts, options = {}) {
+      if (storeId === 'demo' && !window.Techm8DemoSandbox) {
+        if (signedInStaffEmail() !== POS_ADMIN_EMAIL) { showToast('DEMO is available to the admin account only.'); return false; }
+        clearLegacyDemoContext();
+        window.location.assign('./demo.html');
+        return true;
+      }
       if (!state.allowedStoreIds.includes(storeId)) {
         showToast('This staff member is not assigned to that store.');
         renderStoreSelectOptions();
@@ -12538,6 +12553,9 @@
     async function applySelectedStaff(staffName, storeId) {
       const selectedName = staffDisplayName(staffName).trim();
       const selectedStoreId = String(storeId || '').trim();
+      if (selectedStoreId === 'demo' && !window.Techm8DemoSandbox) {
+        return setCurrentStore('demo', false);
+      }
       const pin = String(els.posStaffPin.value || '').trim();
       if (!selectedStoreId || !posStores.some(store => store.id === selectedStoreId)) {
         els.posStaffError.textContent = 'Choose a shop.';
@@ -29213,6 +29231,10 @@
         loadRepairQuotes();
         loadDashboardAppleMap();
         await loadPosStaffSetup();
+        if (localStorage.getItem(POS_STORE_KEY) === 'demo' || readLocalJson(POS_ACTIVE_SHIFT_KEY, null)?.storeId === 'demo') {
+          if (setCurrentStore('demo', false)) return;
+          clearLegacyDemoContext();
+        }
         const resumedStaffContext = resumeActiveShift() || resumeVerifiedStaffContext();
         if (!resumedStaffContext) await ensureStaffStoreAccess({ setupLoaded: true });
         const productLoad = loadProducts();
