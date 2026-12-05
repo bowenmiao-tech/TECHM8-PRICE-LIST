@@ -134,6 +134,7 @@ Additional checks: `node scripts/test-crazyparts-product-cards.mjs` and `node sc
 - It verifies that the expected Diamond member tier is present after login.
 - It never places orders or changes the Crazy Parts account.
 - Products are eligible only when Sydney or Melbourne is `In Stock` or `Low Stock`.
+- A model page that fails (for example prices still loading) is retried at the end of the run, up to two more rounds a minute apart (`failedPageRetryRounds`, `failedPageRetryDelayMs`), before the run is judged.
 - A run with more than 10% failed model pages does not replace the current workbook.
 - A non-Samsung brand is never replaced unless every selected model page completed, the run was not model-limited, and at least one eligible repair price was produced for that brand.
 - Source product names, prices, stock and URLs are retained in the workbook and raw history.

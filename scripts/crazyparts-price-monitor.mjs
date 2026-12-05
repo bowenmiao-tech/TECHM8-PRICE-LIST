@@ -1391,6 +1391,7 @@ async function main() {
 
   const browser = await launchBrowser(config, args.headful);
   const failures = [];
+  const failedModels = new Map();
   const deadLinks = [];
   let selectedModels = [];
   const scrapedModels = [];
@@ -1542,6 +1543,7 @@ async function main() {
             details: error.message,
             url: new URL(model.href, config.baseUrl).toString(),
           });
+          failedModels.set(model.href, model);
           completed += 1;
           console.error(`[${completed}/${selectedModels.length}] ${model.name}: ${error.message}`);
           if (trackedFamily && (completed === selectedModels.length || completed % 5 === 0)) {
@@ -1560,6 +1562,42 @@ async function main() {
     });
     await Promise.all(workers);
     if (fatalError) throw fatalError;
+
+    // A page that failed once (prices still loading, product data missing) is
+    // usually fine a minute later. Retry failed pages a few times before the
+    // run is judged, so one slow page does not block the whole brand.
+    const retryRounds = Math.max(0, Number(config.failedPageRetryRounds ?? 2));
+    for (let round = 1; round <= retryRounds && failedModels.size; round += 1) {
+      const retryDelayMs = Math.max(0, Number(config.failedPageRetryDelayMs ?? 60000));
+      console.log(`Retrying ${failedModels.size} failed model page(s), round ${round}/${retryRounds}, after ${Math.round(retryDelayMs / 1000)} seconds.`);
+      await sleep(retryDelayMs);
+      for (const [href, model] of [...failedModels]) {
+        try {
+          const result = await scrapeModelWithNetworkRetries(page, model, config, recoverSession);
+          await checkpoint.put(result);
+          scrapedModels.push(result);
+          failedModels.delete(href);
+          failures.splice(failures.findIndex((item) => item.url === new URL(href, config.baseUrl).toString()), 1);
+          console.log(`Retry succeeded: ${result.heading}: ${result.products.length} products read`);
+        } catch (error) {
+          if (error.code === 'CRAZYPARTS_MODEL_NOT_FOUND') {
+            deadLinks.push(model);
+            failedModels.delete(href);
+            failures.splice(failures.findIndex((item) => item.url === new URL(href, config.baseUrl).toString()), 1);
+            console.warn(`Retry: ${model.name} skipped, ${error.message}`);
+          } else if (['CRAZYPARTS_RATE_LIMIT', 'CRAZYPARTS_VERIFICATION', 'CRAZYPARTS_INVALID_PAGE'].includes(error.code)) {
+            console.error(`Stopping retries at ${model.name}: ${error.message}`);
+            round = retryRounds;
+            break;
+          } else {
+            const failure = failures.find((item) => item.url === new URL(href, config.baseUrl).toString());
+            if (failure) failure.details = error.message;
+            console.error(`Retry failed: ${model.name}: ${error.message}`);
+          }
+        }
+        await sleep(config.pageDelayMs);
+      }
+    }
 
     await context.close();
   } finally {
