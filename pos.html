@@ -24629,7 +24629,7 @@
       const seen = new Set();
       return orders.filter(order => {
         const number = invoiceNumberText(order);
-        const key = number === 'Pending' ? order.id : `${order.store_db_code || order.store_id}:${number}`;
+        const key = number === 'Pending' ? order.id : `${order.store_db_code || order.store_id}:${number}:${order.invoice_source_label || ""}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -24675,7 +24675,7 @@
         const paid = numberValue(order.amount_paid ?? roundedMoneyValue(numberValue(order.total) - balance));
         return `
           <article class="invoice-row ${balance > 0 ? 'has-balance' : ''}" data-invoice-id="${escapeHtml(order.id)}">
-            <div class="invoice-number">#${escapeHtml(invoiceNumberText(order))}</div>
+            <div class="invoice-number">#${escapeHtml(invoiceNumberText(order))}${checkout.invoice_source_label ? `<br><small>${escapeHtml(checkout.invoice_source_label)}</small>` : ""}</div>
             <div class="invoice-row-main">
               <strong>${escapeHtml(order.customer_name || 'Walk-in Customer')}</strong>
               <span>${escapeHtml(order.customer_phone || order.id)} &middot; ${itemCount} item${itemCount === 1 ? '' : 's'}${checkouts.length > 1 ? ` &middot; ${checkouts.length} checkouts` : ''}</span>
@@ -24730,13 +24730,15 @@
 
       try {
         if (number) {
-          const { order } = await auth.callRpc('find_pos_invoice_by_number', {
+          const { order, orders } = await auth.callRpc('find_pos_invoice_by_number', {
             session_token: token,
             target_store_code: storeCode,
             target_invoice_number: number
           });
-          if (isCurrentLookup() && order?.store_db_code === storeCode &&
-              String(order.invoice_number) === number) state.invoiceOrders = [order];
+          if (isCurrentLookup()) {
+            state.invoiceOrders = (Array.isArray(orders) ? orders : [order]).filter(invoice =>
+              invoice?.store_db_code === storeCode && String(invoice.invoice_number) === number);
+          }
           return;
         }
 
