@@ -34,6 +34,7 @@ const { chromium } = require('playwright');
       let staffToken = 'alice';
       let trackerDue = true;
       let bookingDue = true;
+      const completedKeys = new Set();
       const readByStaff = { alice: new Set(), bob: new Set() };
       const now = '2026-11-28T10:00:00+10:00';
       window.Techm8StaffAuth = {
@@ -55,7 +56,8 @@ const { chromium } = require('playwright');
           link_code: 'PAY-1', order_id: 'ORDER-1', invoice_number: 42, customer_name: 'Rita', paid_at: now
         }] });
         if (data?.action === 'mark-read') readByStaff[token].add(data.key);
-        if (data?.action === 'read-status') return response({ read_keys: [...readByStaff[token]] });
+        if (data?.action === 'complete-task') completedKeys.add(data.key);
+        if (data?.action === 'read-status') return response({ read_keys: [...readByStaff[token]], completed_keys: [...completedKeys] });
         if (data?.action === 'complete-booking') bookingDue = false;
         return response({
           bookings: bookingDue ? [{ booking_code: 'B-1', device_model: 'Galaxy', customer_name: '<img src=x>',
@@ -76,7 +78,7 @@ const { chromium } = require('playwright');
     assert.equal(await badge.textContent(), '6');
     assert.equal(await rows.filter({ hasText: 'S-2' }).count(), 0);
 
-    await rows.filter({ hasText: 'Website repair request' }).locator('button').click();
+    await rows.filter({ hasText: 'Website repair request' }).locator('[data-notification-open]').click();
     await page.getByText('Broken screen').waitFor();
     assert.equal(await page.locator('#posNotificationContent img').count(), 0);
     assert.equal(await badge.textContent(), '5');
@@ -86,18 +88,24 @@ const { chromium } = require('playwright');
     await page.evaluate(async () => { staffToken = 'bob'; resetPosNotifications(); await refreshPosNotifications(); });
     assert.equal(await badge.textContent(), '6');
     await page.locator('#posNotificationBell').click();
-    await rows.filter({ hasText: 'Website repair request' }).locator('button').click();
-    await page.getByRole('button', { name: 'Mark handled' }).last().click();
+    await rows.filter({ hasText: 'Website repair request' }).locator('[data-notification-open]').click();
+    await page.getByRole('button', { name: 'Mark handled', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.pos-notification-row').length === 5);
 
-    await rows.filter({ hasText: 'Weekly Tracker ready' }).locator('button').click();
+    await rows.filter({ hasText: 'Incoming stock shipment' }).locator('[data-notification-complete]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.pos-notification-row').length === 4);
+    await page.waitForFunction(() => !notificationSnapshot.loading);
+    assert.equal(await page.evaluate(() => readByStaff.bob.has('stock-transfer:1')), false);
+
+    await rows.filter({ hasText: 'Weekly Tracker ready' }).locator('[data-notification-open]').click();
     assert.equal(await page.evaluate(() => window.trackerRoute), 'daily-report&tracker_store=parkridge');
     await page.evaluate(async () => {
       staffToken = 'alice';
       trackerDue = false;
       await refreshPosNotifications();
     });
-    assert.equal(await badge.textContent(), '4');
+    assert.equal(await badge.textContent(), '3');
+    assert.equal(await page.evaluate(() => notificationSnapshot.rows.some(row => row.key === 'stock-transfer:1')), false);
     assert.deepEqual(errors, []);
     console.log('PASS: scoped notifications, personal read state, shared booking completion, and Tracker routing');
   } finally {

@@ -262,6 +262,7 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
   const admin = productAdminClient();
   const receipts = () => admin.from("pos_notification_reads");
   const bookings = () => admin.from("repair_bookings");
+  const completions = () => admin.from("pos_notification_completions");
 
   if (request.method === "GET") {
     const [bookingResult, transferResult] = await Promise.all([
@@ -291,14 +292,30 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
   if (body.action === "read-status" && Array.isArray(body.keys)) {
     const keys = [...new Set(body.keys.filter(validKey))].slice(0, 1200);
     const readKeys: string[] = [];
+    const completedKeys: string[] = [];
     for (let position = 0; position < keys.length; position += 50) {
-      const { data, error } = await receipts().select("notification_key")
-        .eq("store_slug", storeSlug).eq("staff_id", access.staff_id)
-        .in("notification_key", keys.slice(position, position + 50));
-      if (error) throw error;
-      readKeys.push(...(data || []).map(row => String(row.notification_key)));
+      const batch = keys.slice(position, position + 50);
+      const [read, completed] = await Promise.all([
+        receipts().select("notification_key").eq("store_slug", storeSlug)
+          .eq("staff_id", access.staff_id).in("notification_key", batch),
+        completions().select("notification_key").eq("store_slug", storeSlug)
+          .in("notification_key", batch),
+      ]);
+      if (read.error) throw read.error;
+      if (completed.error) throw completed.error;
+      readKeys.push(...(read.data || []).map(row => String(row.notification_key)));
+      completedKeys.push(...(completed.data || []).map(row => String(row.notification_key)));
     }
-    return jsonResponse({ ok: true, read_keys: readKeys });
+    return jsonResponse({ ok: true, read_keys: readKeys, completed_keys: completedKeys });
+  }
+
+  if (body.action === "complete-task" && validKey(body.key) &&
+      /^(stock-transfer|device-transfer|listing|tracker):/.test(body.key)) {
+    const { error } = await completions().upsert({
+      store_slug: storeSlug, notification_key: body.key, completed_by: access.staff_id,
+    }, { onConflict: "store_slug,notification_key", ignoreDuplicates: true });
+    if (error) throw error;
+    return jsonResponse({ ok: true });
   }
 
   if (body.action === "mark-read" && validKey(body.key)) {

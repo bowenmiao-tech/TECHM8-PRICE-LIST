@@ -29305,7 +29305,7 @@
             <span>${escapeHtml(row.description)}</span>
             <small>${escapeHtml(row.date ? formatDateTime(row.date) : '')}</small>
           </button>
-          ${row.type === 'payment' ? `<button type="button" class="repair-action" data-notification-complete="${escapeHtml(row.key)}">Mark handled</button>` : ''}
+          <button type="button" class="repair-action" data-notification-complete="${escapeHtml(row.key)}" aria-label="Mark handled: ${escapeHtml(row.title)}" title="Mark handled"><i class="bi bi-check-lg" aria-hidden="true"></i></button>
         </article>`).join('') +
         (!displayed.length && !status ? '<p>No notifications in this view.</p>' : '');
     }
@@ -29382,10 +29382,12 @@
       rows.push(...notificationSnapshot.rows.filter(row => failures.has(row.type)));
       let read = notificationSnapshot.read;
       let readFailed = false;
+      let completed = new Set();
       try {
         if (rows.length) {
           const status = await notificationApi(scope, { action: 'read-status', keys: rows.map(row => row.key) });
           read = new Set(status.read_keys || []);
+          completed = new Set(status.completed_keys || []);
         }
       } catch (error) {
         console.error(error);
@@ -29393,7 +29395,7 @@
       }
       if (request !== notificationRequest || scope.key !== notificationScope()?.key) return;
       rows.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-      notificationSnapshot = { scope: scope.key, rows, read, loading: false,
+      notificationSnapshot = { scope: scope.key, rows: rows.filter(row => !completed.has(row.key)), read, loading: false,
         error: failures.size || readFailed ? 'Some notifications could not be refreshed. Try Refresh.' : '' };
       renderPosNotifications();
     }
@@ -29484,7 +29486,7 @@
           if (row.type === 'payment') {
             if (!await acknowledgePaymentNotice(row.id)) return;
           } else {
-            await notificationApi(scope, { action: 'complete-booking', key: row.key });
+            await notificationApi(scope, { action: row.type === 'booking' ? 'complete-booking' : 'complete-task', key: row.key });
           }
           if (scope.key !== notificationScope()?.key) return;
           delete notificationDialog.dataset.detail;
