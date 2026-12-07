@@ -533,6 +533,17 @@ Deno.serve(async (request) => {
         return jsonResponse(result.body, result.status);
       }
 
+      if (mode === "customer-history") {
+        const result = await callRpc("get_pos_customer_sales_history", {
+          session_token: sessionToken,
+          target_store_code: storeCode,
+          customer_phone: url.searchParams.get("phone") || "",
+          customer_name: url.searchParams.get("name") || "",
+          result_limit: Math.min(Math.max(Number(url.searchParams.get("limit") || 200), 1), 200),
+        });
+        return jsonResponse(result.body, result.status);
+      }
+
       const orderCode = url.searchParams.get("order_id") || "";
       if (orderCode) {
         const result = await callRpc("get_pos_sales_order_for_store", {

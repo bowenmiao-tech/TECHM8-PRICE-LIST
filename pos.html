@@ -16196,16 +16196,24 @@
       try {
         const url = new URL(POS_SALES_ORDERS_ENDPOINT);
         url.searchParams.set('store_code', repairTicketStoreCode());
-        url.searchParams.set('q', query);
+        // Dedicated indexed lookup by phone/name; the general invoice search
+        // scans every sales line and was hitting the statement timeout.
+        url.searchParams.set('mode', 'customer-history');
+        url.searchParams.set('phone', phone);
+        url.searchParams.set('name', name || '');
         url.searchParams.set('limit', '200');
         const response = await fetch(url.toString(), { headers: posOrderApiHeaders() });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.ok === false) throw new Error(payload.message || 'Purchase history unavailable.');
 
-        const wantedPhone = phone.replace(/\D/g, '');
+        const normalizePhone = value => {
+          const digits = String(value || '').replace(/\D/g, '');
+          return digits.length === 11 && digits.startsWith('61') ? `0${digits.slice(2)}` : digits;
+        };
+        const wantedPhone = normalizePhone(phone);
         const wantedName = String(name || '').trim().toLowerCase();
         const orders = (Array.isArray(payload.orders) ? payload.orders : []).filter(order => {
-          const orderPhone = String(order.customer_phone || '').replace(/\D/g, '');
+          const orderPhone = normalizePhone(order.customer_phone);
           if (wantedPhone && orderPhone) return orderPhone === wantedPhone;
           return String(order.customer_name || '').trim().toLowerCase() === wantedName;
         });
