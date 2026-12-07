@@ -110,6 +110,10 @@ function isEligibleRepairModel(model) {
   const family = String(model.family || '').trim().toLowerCase();
   const name = String(model.name || '').trim();
   if (name.toLowerCase() === family) return false;
+  // A menu entry that links to the whole family page (e.g. "MacBook Neo" ->
+  // /collection/macbook) lists every model's parts, not one model's.
+  const hrefSlug = decodeURIComponent(String(model.href || '').split('?')[0]).replace(/^\/collection\//i, '').toLowerCase();
+  if (family && hrefSlug === family.replace(/\s+/g, '-')) return false;
   if (/\b(?:xbox|nintendo|playstation|steam deck)\b|^(?:PS[345]|Switch|Wii|GameCube|Game Boy|DS Lite|[23]DS)\b/i.test(name)) return false;
   if (family === 'sony' && (/playstation/i.test(name) || /^sony\s+xperia$/i.test(name))) return false;
   return true;
@@ -246,7 +250,7 @@ function classifyProduct(name, family, productReference = '') {
       return null;
     }
 
-    const batteryExcluded = /(battery adhesive|battery sticker|battery connector|battery connect|battery indicator|battery tester|battery flex|battery cable|battery board|power bank)/i;
+    const batteryExcluded = /(battery adhesive|battery sticker|battery connector|battery connect|battery indicator|battery tester|battery flex|battery cable|battery board|power bank|screws?\b|charger ic|charging ic)/i;
     if (/\bbattery\b/i.test(original) && !batteryExcluded.test(original)) return 'battery';
 
     const portExcluded = /(fpc connector|on the motherboard|test cable|flex cable|controller ic|adapter|wall charger|car charger)/i;
@@ -774,6 +778,14 @@ async function readPageData(page) {
   });
 }
 
+async function readApiCollection(response) {
+  if (!response || !response.ok()) return null;
+  const body = await response.json().catch(() => null);
+  const data = body?.data;
+  if (!data || !Array.isArray(data.data)) return null;
+  return { items: data.data, total: Number(data.total ?? data.data.length), perPage: Number(data.per_page) || null };
+}
+
 async function scrapeModel(page, model, config) {
   const productMap = new Map();
   let pageNumber = 1;
@@ -783,6 +795,13 @@ async function scrapeModel(page, model, config) {
   do {
     const url = new URL(model.href, config.baseUrl);
     url.searchParams.set('page', String(pageNumber));
+    // Logged-in pages load their product list from the store API. The list
+    // embedded in the page can be stale and miss products (for example extra
+    // screen grades), so the API list is the one that is priced.
+    const apiResponse = page.waitForResponse((candidate) => {
+      if (!/\/store\/v2\/collection\/[^/]+\/products\?/.test(candidate.url())) return false;
+      return (new URL(candidate.url()).searchParams.get('page') || '1') === String(pageNumber);
+    }, { timeout: config.navigationTimeoutMs }).catch(() => null);
     const response = await page.goto(url.toString(), {
       waitUntil: 'domcontentloaded',
       timeout: config.navigationTimeoutMs,
@@ -795,9 +814,9 @@ async function scrapeModel(page, model, config) {
       throw error;
     }
 
-    const collection = readEmbeddedCollection((await readPageData(page)).flight);
+    const collection = await readApiCollection(await apiResponse);
     if (!collection) {
-      const error = new Error(`The product data for ${model.name}, page ${pageNumber} was not found. The Crazy Parts page may have changed.`);
+      const error = new Error(`The logged-in product list for ${model.name}, page ${pageNumber} did not load. The Crazy Parts page may have changed.`);
       error.code = 'CRAZYPARTS_PRICES_UNAVAILABLE';
       throw error;
     }
@@ -811,7 +830,7 @@ async function scrapeModel(page, model, config) {
     }
     const loggedInData = await readPageData(page);
     if (process.env.CRAZYPARTS_DUMP_PAGE_DATA) {
-      await fs.writeFile(`${process.env.CRAZYPARTS_DUMP_PAGE_DATA}-${pageNumber}.json`, JSON.stringify(readEmbeddedCollection(loggedInData.flight), null, 2));
+      await fs.writeFile(`${process.env.CRAZYPARTS_DUMP_PAGE_DATA}-${pageNumber}.json`, JSON.stringify(collection, null, 2));
     }
     const products = productsFromCollection(collection, config.memberTierPriceKey, loggedInData.hrefByVariant);
     const bodyText = await page.locator('body').innerText();
@@ -846,7 +865,7 @@ async function scrapeModel(page, model, config) {
     // Displayed prices are only needed to confirm the tier once per run and
     // for promotional products, whose discounted price is not in the data.
     const cardsByHref = new Map();
-    if (products.some((product) => product.promotional) || (products.length && !memberTierConfirmed)) {
+    if (products.length && !memberTierConfirmed) {
       const ready = await waitForMemberPrices(page, config, model.family);
       for (const card of ready ? await extractProductCards(page, config) : []) cardsByHref.set(card.href, card);
     }
@@ -863,9 +882,16 @@ async function scrapeModel(page, model, config) {
       const solderBadge = undefined; // iPad ports now use the owner's flat $179 labour rule.
       const available = isAvailableStock(`${product.syd} | ${product.mel}`);
       const card = cardsByHref.get(product.href);
+      // The store API's sold price is the price this account pays, including
+      // promotions. Promotional prices come from it; others must agree with it.
       const price = product.promotional
-        ? (card?.memberPriceVerified ? parseMoney(card.memberPriceLine) : null)
+        ? (product.soldPrice ?? (card?.memberPriceVerified ? parseMoney(card.memberPriceLine) : null))
         : product.memberPrice;
+      if (!product.promotional && price != null && product.soldPrice != null && Math.abs(product.soldPrice - price) > 0.005) {
+        const error = new Error(`${product.title}: account price $${product.soldPrice} does not match tier ${config.memberTierPriceKey} price $${price}. Update memberTierPriceKey before running again.`);
+        error.code = 'CRAZYPARTS_TIER_MISMATCH';
+        throw error;
+      }
       if (price == null) {
         if (!available || !category) continue;
         const error = new Error(product.promotional

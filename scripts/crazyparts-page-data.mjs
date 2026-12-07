@@ -86,6 +86,8 @@ export function productsFromCollection(collection, tierKey, hrefByVariant = {}) 
         // Promotions (for example "Parts Clearance 70% OFF") discount the tier
         // price on screen without storing the result, so the caller reads those.
         promotional: Number(variant.promotion_id) > 0,
+        // Present in the logged-in store API: the price this account pays, after promotions.
+        soldPrice: Number(variant.sold_price) > 0 ? Number(variant.sold_price) : null,
         syd: `SYD:${stockLabel(branchCount(inventory, 'syd'))}`,
         mel: `MEL:${stockLabel(branchCount(inventory, 'mel'))}`,
       });
