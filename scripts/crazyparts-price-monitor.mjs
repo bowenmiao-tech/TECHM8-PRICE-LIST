@@ -757,6 +757,13 @@ function confirmMemberTierKey(config, model, products, cardsByHref) {
     matched += 1;
   }
   if (!matched) {
+    // A page with only promotional parts has nothing to compare. Every part
+    // still carries the account's own sold price from the store API (checked
+    // per part), so the page is priced and a later page confirms the tier.
+    if (products.length && products.every((product) => product.soldPrice != null)) {
+      console.log(`${model.name}: no regular-price part to confirm the tier; using the account's sold prices.`);
+      return;
+    }
     const error = new Error(`Could not confirm the ${config.expectedMemberTier} tier price on ${model.name}.`);
     error.code = 'CRAZYPARTS_PRICES_UNAVAILABLE';
     throw error;
