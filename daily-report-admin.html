@@ -556,28 +556,16 @@
           }
         },
         mounted() {
-          this.loadSetup();
           this.loadReports();
         },
         methods: {
-          async loadSetup() {
-            try {
-              const result = await window.Techm8StaffAuth.callRpc('get_daily_report_setup', {
-                session_token: window.Techm8StaffAuth.getToken(),
-                target_store_code: null
-              });
-              this.stores = Array.isArray(result.stores) ? result.stores : [];
-            } catch (error) {
-              console.error(error);
-              this.loadError = error.message || 'Could not load stores.';
-            }
-          },
           async fetchDailyReports(targetStoreCode) {
             const result = await window.Techm8StaffAuth.callRpc('get_daily_reports', {
               session_token: window.Techm8StaffAuth.getToken(),
               target_date: this.selectedDate || null,
               target_store_code: targetStoreCode || null
             });
+            if (!targetStoreCode) this.stores = Array.isArray(result.stores) ? result.stores : [];
             return Array.isArray(result.reports) ? result.reports : [];
           },
           sumEndOfDay(fieldName) {
