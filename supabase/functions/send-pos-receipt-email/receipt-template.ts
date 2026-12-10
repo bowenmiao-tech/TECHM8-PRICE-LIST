@@ -48,6 +48,13 @@ export const storeProfiles: Record<string, StoreProfile> = {
     email: "techm8.toowong@gmail.com",
     abn: "69 656 056 352",
   },
+  booval: {
+    name: "TechM8 Booval",
+    address: "",
+    phone: "",
+    email: "techm8.booval@gmail.com",
+    abn: "46 704 230 982",
+  },
 };
 
 
