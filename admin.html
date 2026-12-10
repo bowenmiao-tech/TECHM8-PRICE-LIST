@@ -341,7 +341,7 @@
     .legend .products { background: var(--blue); }
     .legend .other { background: #b3bec4; }
 
-    .store-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .store-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .store-card {
       position: relative;
       padding: 17px;
@@ -1108,7 +1108,7 @@
             </div>
           </div>
           <section class="item-report-filters" aria-label="Sales by item filters">
-            <label>Select Store<select id="itemStore"><option value="">Select All</option><option value="parkridge">TechM8 Park Ridge</option><option value="fairfield">TechM8 Fairfield</option><option value="northlakes">TechM8 North Lakes</option><option value="toowong">TechM8 Toowong</option><option value="brassall">TechM8 Brassall</option></select></label>
+            <label>Select Store<select id="itemStore"><option value="">Select All</option><option value="parkridge">TechM8 Park Ridge</option><option value="fairfield">TechM8 Fairfield</option><option value="northlakes">TechM8 North Lakes</option><option value="toowong">TechM8 Toowong</option><option value="brassall">TechM8 Brassall</option><option value="booval">TechM8 Booval</option></select></label>
             <label>Type<select id="itemType"><option value="">Please Select</option><option value="repairs">Repairs Ticket</option><option value="unlocking">Unlocking</option><option value="products">Products</option><option value="trade-in">Trade-in</option><option value="miscellaneous">Miscellaneous</option><option value="membership">Membership</option></select></label>
             <fieldset class="item-date-field"><legend>Date</legend><input id="itemDateFrom" type="date" aria-label="From date"><span>–</span><input id="itemDateTo" type="date" aria-label="To date"></fieldset>
             <label>Criteria<select id="itemCriteria"><option value="">Please Select</option><option value="product_name">Product Name</option><option value="repair_category">Repair Category</option><option value="category">Category/Sub Category</option><option value="brand">Brand</option><option value="model">Model</option></select></label>
@@ -1174,9 +1174,10 @@
         fairfield: { name: 'Fairfield', color: '#3d78c5' },
         northlakes: { name: 'North Lakes', color: '#7657b4' },
         toowong: { name: 'Toowong', color: '#ef7204' },
-        brassall: { name: 'Brassall', color: '#b4588b' }
+        brassall: { name: 'Brassall', color: '#b4588b' },
+        booval: { name: 'Booval', color: '#408263' }
       };
-      const SALES_STORE_ORDER = ['parkridge', 'fairfield', 'northlakes', 'toowong'];
+      const SALES_STORE_ORDER = ['parkridge', 'fairfield', 'northlakes', 'toowong', 'brassall', 'booval'];
       const SALES_CATEGORY_META = {
         all: { label: 'All transactions' },
         repair: { label: 'Repairs' },
@@ -1346,7 +1347,7 @@
       function showLoading() {
         els.summary.innerHTML = Array.from({ length: 4 }, () => summaryCard('Loading', '—', 'Updating sales data', 'bi-hourglass-split')).join('');
         els.stores.innerHTML = SALES_STORE_ORDER.map(code => `<article class="store-card" style="--store-color:${STORE_META[code].color}"><div class="store-name">${STORE_META[code].name}</div><div class="store-total skeleton">$0,000.00</div><div class="mix-bar skeleton"></div><div class="store-metrics"><div class="store-metric"><span>Repairs</span><strong class="skeleton">$000.00</strong></div><div class="store-metric"><span>MIS / Devices</span><strong class="skeleton">$000.00</strong></div></div></article>`).join('');
-        els.tableBody.innerHTML = `<tr><td colspan="9" style="height:110px;text-align:center;color:#8a989e">Loading four-store sales…</td></tr>`;
+        els.tableBody.innerHTML = `<tr><td colspan="9" style="height:110px;text-align:center;color:#8a989e">Loading store sales…</td></tr>`;
         els.tableFoot.innerHTML = '';
       }
       function normalizedStores(rows) {
@@ -1368,7 +1369,7 @@
         els.summary.innerHTML = [
           summaryCard('Net Sales', money(totals.net_sales), `${money(totals.gst)} GST included`, 'bi-graph-up-arrow'),
           summaryCard('Payments Received', money(totals.payments_received), 'Payments taken in selected period', 'bi-wallet2', 'blue'),
-          summaryCard('MIS / Device Sales', money(totals.mis), 'Used-device sales across four stores', 'bi-phone', 'orange'),
+          summaryCard('MIS / Device Sales', money(totals.mis), 'Used-device sales across all stores', 'bi-phone', 'orange'),
           summaryCard('Invoices', String(invoiceCount), `${refundCount} refund${refundCount === 1 ? '' : 's'} · ${money(totals.refunds)}`, 'bi-receipt', refundCount ? 'red' : '')
         ].join('');
 
