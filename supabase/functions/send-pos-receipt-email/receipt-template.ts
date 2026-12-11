@@ -51,7 +51,7 @@ export const storeProfiles: Record<string, StoreProfile> = {
   booval: {
     name: "TechM8 Booval",
     address: "K1/139 Brisbane Rd, Booval QLD 4304",
-    phone: "",
+    phone: "+61 402 488 903",
     email: "techm8.booval@gmail.com",
     abn: "46 704 230 982",
   },

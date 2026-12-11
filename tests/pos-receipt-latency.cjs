@@ -22,6 +22,7 @@ const { chromium } = require('playwright');
     await page.route('https://**/*', route => route.abort());
     await page.goto(`http://127.0.0.1:${server.address().port}/pos.html?dashboard-test`);
     await page.evaluate(() => {
+      state.storeId = 'booval';
       state.selectedStaffName = 'Andy';
       state.openingConfirmed = true;
       resolveCheckoutShift = async () => ({ id: 'SHIFT-TEST', status: 'open', date: brisbaneDateIso() });
@@ -40,9 +41,24 @@ const { chromium } = require('playwright');
       loadUsedDevices = () => slowRefresh('used');
       const originalFetch = window.fetch;
       window.fetch = (url, options = {}) => {
+        if (String(url).includes('/send-pos-receipt-email') && options.method === 'POST') {
+          window.__receiptRequest = JSON.parse(options.body);
+          return Promise.resolve(new Response(JSON.stringify({ ok: true, email_id: 'EMAIL-TEST' })));
+        }
         if (String(url).includes('/pos-sales-orders') && ['POST', 'PUT'].includes(options.method)) {
           const submitted = JSON.parse(options.body);
           window.__saveStarted = true;
+          window.__saveRequest = { url: String(url), body: submitted };
+          if (String(url).includes('mode=balance-checkout')) {
+            return new Promise(resolve => {
+              window.__releaseSave = () => resolve(new Response(JSON.stringify({
+                ok: true,
+                balance_orders: [{ id: submitted.balances[0].order_id, store_id: 'booval',
+                  store_db_code: 'booval', invoice_number: 2345, total: 39, amount_paid: 39,
+                  payment_status: 'paid', balance_due: 0, items: [] }]
+              })));
+            });
+          }
           return new Promise(resolve => {
             window.__releaseSave = success => resolve(new Response(JSON.stringify(success ? {
               ok: true,
@@ -90,14 +106,37 @@ const { chromium } = require('playwright');
     // Paying an invoice balance uses the same fast receipt path.
     await page.evaluate(() => {
       window.__refreshStarted = []; window.__refreshDone = []; window.__saveStarted = false;
-      void submitBalancePayment('POS-BALANCE', [{ method: 'Card', amount: 39 }]);
+      state.cart = [{ id: 'balance-POS-BALANCE', balance_order_id: 'POS-BALANCE',
+        is_balance: true, name: 'Invoice balance', sale_price: 39, qty: 1 }];
+      state.paymentSession = { method: 'Card', payments: [], amount: '39', balanceOrderId: '' };
+      renderCart();
+      confirmPaymentAmount(true);
     });
     await page.waitForFunction(() => window.__saveStarted);
+    const balanceRequest = await page.evaluate(() => window.__saveRequest);
+    assert.match(balanceRequest.url, /mode=balance-checkout/);
+    assert.equal(balanceRequest.body.store_code, 'booval');
+    assert.equal(balanceRequest.body.order, null);
+    assert.deepEqual(balanceRequest.body.balances, [{
+      order_id: 'POS-BALANCE', expected_balance: 39, payments: [{ method: 'Card', amount: 39 }]
+    }]);
+    assert.equal(await page.locator('#receiptCompleteModal').getAttribute('aria-hidden'), 'true');
     await page.evaluate(() => window.__releaseSave(true));
     await page.waitForFunction(() => document.querySelector('#receiptCompleteModal').getAttribute('aria-hidden') === 'false');
     assert.equal(await page.evaluate(() => state.lastCompletedOrder.id), 'POS-BALANCE');
     assert.deepEqual(await page.evaluate(() => window.__refreshDone), []);
     await page.evaluate(() => Object.values(window.__releaseRefresh).forEach(release => release()));
+
+    // The receipt uses the persisted balance order and Booval's email routing.
+    await page.evaluate(() => openEmailReceiptModal(state.lastCompletedOrder));
+    await page.locator('#emailReceiptTo').fill('receipt-test@example.invalid');
+    await page.locator('#emailReceiptCopy').check();
+    await page.locator('#emailReceiptSubmit').click();
+    await page.waitForFunction(() => document.querySelector('#emailReceiptModal').getAttribute('aria-hidden') === 'true');
+    assert.deepEqual(await page.evaluate(() => window.__receiptRequest), {
+      order_id: 'POS-BALANCE', store_code: 'booval', to: 'receipt-test@example.invalid',
+      subject: 'Tax Invoice #2345 from TechM8 Booval', note: '', send_copy: true
+    });
 
     // Used-device stock refresh must not delay printing or leave it sellable.
     await page.evaluate(() => {

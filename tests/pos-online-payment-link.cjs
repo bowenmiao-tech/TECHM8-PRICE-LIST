@@ -66,7 +66,7 @@ const {chromium} = require('playwright');
     // The modal: a customer is required, the email comes from their record,
     // and the one button says exactly what will be sent.
     await page.evaluate(() => {
-      state.storeId = 'toowong';
+      state.storeId = 'booval';
       state.selectedStaffName = 'Andy';
       state.selectedCustomerId = '';
       els.customerInput.value = '';
@@ -92,8 +92,8 @@ const {chromium} = require('playwright');
       state.selectedCustomerId = 'CUS-TEST';
       els.customerInput.value = 'Test Buyer';
       openPaymentModal();
-      selectPaymentMethod('Online Payment');
     });
+    await page.locator('[data-payment-method="Online Payment"]').click();
     assert.match(await page.locator('#paymentLinkCustomer').innerText(), /Test Buyer[\s\S]*0412345678/);
     assert.equal(await page.locator('#paymentLinkEmail').inputValue(), 'Buyer@Example.com');
     assert.equal(await page.locator('#paymentConfirmBtn').innerText(), 'Send link for $80.00');
@@ -145,6 +145,7 @@ const {chromium} = require('playwright');
     });
     assert.equal(savedOrders.length, 1);
     const saved = savedOrders[0];
+    assert.equal(saved.store_db_code, 'booval');
     assert.deepEqual(saved.payment_link, {email: 'buyer@example.com', amount: 80});
     assert.deepEqual(saved.payments, []);
     assert.equal(saved.payment_method, 'Online Payment');
