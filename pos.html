@@ -10748,6 +10748,8 @@
       invoiceDatePreset: 'today',
       performance: null,
       performanceLoading: false,
+      performanceRequest: 0,
+      performanceController: null,
       performanceError: '',
       performanceOpen: {},
       invoiceOrders: [],
@@ -24187,27 +24189,42 @@
 
     async function loadPerformanceReport() {
       if (!els.perfCategories) return;
+      const request = ++state.performanceRequest;
+      state.performanceController?.abort();
+      const controller = new AbortController();
+      state.performanceController = controller;
+      const storeCode = repairTicketStoreCode();
+      const isCurrent = () => request === state.performanceRequest && storeCode === repairTicketStoreCode();
+      const timeout = setTimeout(() => controller.abort(), 20000);
       state.performanceLoading = true;
       state.performanceError = '';
       renderPerformanceReport();
       const range = invoiceDateRange();
       const url = new URL(POS_SALES_ORDERS_ENDPOINT);
       url.searchParams.set('mode', 'performance');
-      url.searchParams.set('store_code', repairTicketStoreCode());
+      url.searchParams.set('store_code', storeCode);
       url.searchParams.set('from_date', range.from);
       url.searchParams.set('to_date', range.to);
       try {
-        const response = await fetch(url.toString(), { headers: posOrderApiHeaders() });
+        const response = await fetch(url.toString(), { headers: posOrderApiHeaders(), signal: controller.signal });
         const payload = await response.json().catch(() => ({}));
+        if (!isCurrent()) return;
         if (!response.ok || payload.ok === false) throw new Error(payload.message || 'Performance report unavailable.');
         state.performance = payload;
       } catch (error) {
+        if (!isCurrent()) return;
         console.error(error);
         state.performance = null;
-        state.performanceError = error.message || 'Performance report unavailable.';
+        state.performanceError = error.name === 'AbortError' || /statement timeout/i.test(error.message || '')
+          ? 'The report took too long to load. Press Refresh to retry, or select a shorter date range.'
+          : (error.message || 'Performance report unavailable. Press Refresh to retry.');
       } finally {
-        state.performanceLoading = false;
-        renderPerformanceReport();
+        clearTimeout(timeout);
+        if (isCurrent()) {
+          state.performanceController = null;
+          state.performanceLoading = false;
+          renderPerformanceReport();
+        }
       }
     }
 

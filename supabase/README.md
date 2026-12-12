@@ -484,3 +484,20 @@ store and is executable only by the service role through the edge endpoint.
 Checks: `node tests/repair-device-id.cjs`,
 `node --experimental-strip-types tests/repair-device-id-edge.mjs`, and the
 rollback-only `tests/repair-device-id.sql`.
+
+### Sales Performance query timeout (2026-12-12)
+
+Apply `20261212102145_speed_up_pos_performance_report.sql` to the staff project,
+then publish `pos.html` and the rebuilt `demo.html`. No Edge Function redeploy
+is required. The report counts units through an indexed set of affected orders
+instead of scanning every historical line. A payment effective-date index
+matches the existing Brisbane business-date fallback exactly. Report accounting,
+store authorization, quantities, refunds, credit totals and invoice details stay
+unchanged. Frontend requests have a 20-second limit and ignore superseded results.
+
+Validation: `tests/pos-performance-report.sql` compares the old and new full
+payloads inside a rollback transaction across six store/date scenarios, including
+an empty period. `node tests/pos-performance-loading.cjs` checks request races,
+database/network timeouts and retry recovery. Invoice detail and local DEMO
+isolation regressions also pass. Initial PR-day query: about 6.6 seconds before,
+about 31 milliseconds after (database execution; network time is additional).
