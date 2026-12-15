@@ -78,6 +78,8 @@
     table.stock td.total-col { background: #eef4f1; font-weight: 800; color: var(--tm-dark); }
     table.stock td.total-col.zero { background: var(--tm-zero-bg); color: var(--tm-zero-text); }
     table.stock td.total-col.low { background: var(--tm-low-bg); color: #9a6400; }
+    table.stock td.incoming-col { background: #edf5fd; color: #245b84; font-weight: 700; }
+    table.stock td.projected-col { background: #edf7f0; color: #1c6041; font-weight: 800; }
     table.stock th.order-col, table.stock td.order-col { background: #fff7ef; }
     table.stock thead th.order-col { background: var(--tm-orange); }
     table.stock tr:hover td:not(.zero) { filter: brightness(0.98); }
@@ -94,6 +96,12 @@
       border: 1px solid var(--tm-border); border-radius: 10px; padding: 10px; resize: vertical;
     }
     .order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .order-actions .el-button + .el-button { margin-left: 0; }
+    .batch-note { margin: 0 0 8px; color: var(--tm-muted); font-size: 13px; }
+    .order-batch { border-top: 1px solid var(--tm-border); padding: 10px 0; }
+    .order-batch:last-child { padding-bottom: 0; }
+    .order-batch summary { cursor: pointer; color: var(--tm-dark); font-weight: 700; }
+    .order-batch ul { margin: 8px 0; padding-left: 24px; }
     .empty-note { padding: 30px; text-align: center; color: var(--tm-muted); }
     .error-note { color: var(--tm-zero-text); margin-bottom: 10px; }
   </style>
@@ -104,7 +112,7 @@
       <div class="page-head">
         <div>
           <h1 class="page-title">库存总览 / 下单</h1>
-          <div class="page-sub">家里 + 各门店 iPhone / iPad 实时库存，红色 = 0。下单数只存在这台电脑的浏览器里，复制清单发给供应商。</div>
+          <div class="page-sub">家里 + 各门店 iPhone / iPad 实时库存，红色 = 0。预计总数 = 现有库存 + 已保存的在途数量。草稿和在途批次保存在此浏览器。</div>
         </div>
         <div>
           <el-button icon="el-icon-refresh" @click="loadInventory" :loading="loading">刷新</el-button>
@@ -145,13 +153,15 @@
               <th v-for="store in stores" :key="'th-' + store.store_code">{{ store.label }}</th>
               <th>门店合计</th>
               <th>总数</th>
+              <th>在途</th>
+              <th>预计总数</th>
               <th class="order-col">下单</th>
             </tr>
           </thead>
           <tbody>
             <template v-for="entry in displayEntries">
               <tr v-if="entry.type === 'family'" class="family-row" :key="'fam-' + entry.key">
-                <td :colspan="stores.length + 5">{{ entry.label }}</td>
+                <td :colspan="stores.length + 7">{{ entry.label }}</td>
               </tr>
               <tr v-else :key="entry.row.key" :class="{ 'model-start': entry.firstOfModel }">
                 <td class="left model">{{ entry.firstOfModel ? entry.row.model_name : '' }}</td>
@@ -161,6 +171,8 @@
                 </td>
                 <td class="sum-col" :class="{ zero: entry.row.store_total === 0 }">{{ entry.row.store_total }}</td>
                 <td class="total-col" :class="{ zero: entry.row.total === 0, low: entry.row.total > 0 && entry.row.total <= lowThreshold }">{{ entry.row.total }}</td>
+                <td class="incoming-col">{{ incomingQty(entry.row) }}</td>
+                <td class="projected-col">{{ entry.row.total + incomingQty(entry.row) }}</td>
                 <td class="order-col">
                   <input class="order-input" :class="{ 'has-qty': orderQty(entry.row) > 0 }" type="number" min="0" inputmode="numeric"
                     :value="orderQty(entry.row) || ''" @input="setOrderQty(entry.row, $event.target.value)">
@@ -174,6 +186,8 @@
               <td v-for="store in stores" :key="'tf-' + store.store_code">{{ footerTotals.stores[store.store_code] || 0 }}</td>
               <td>{{ footerTotals.store_total }}</td>
               <td>{{ footerTotals.total }}</td>
+              <td>{{ footerTotals.incoming }}</td>
+              <td>{{ footerTotals.total + footerTotals.incoming }}</td>
               <td>{{ footerTotals.order }}</td>
             </tr>
           </tfoot>
@@ -185,15 +199,29 @@
         <h3>下单清单（{{ orderLines.length }} 项，共 {{ orderTotalQty }} 件）</h3>
         <textarea class="order-text" readonly :value="orderText" placeholder="在上面表格的「下单」列填数量，这里会自动生成清单。"></textarea>
         <div class="order-actions">
-          <el-button type="warning" icon="el-icon-document-copy" :disabled="!orderLines.length" @click="copyOrderText">复制清单</el-button>
+          <el-button type="warning" icon="el-icon-document-copy" :disabled="!orderLines.length" @click="copyOrderText()">复制清单</el-button>
+          <el-button type="primary" icon="el-icon-folder-checked" :disabled="!orderLines.length || loading || !!loadError" @click="saveOrderBatch">保存为在途批次</el-button>
           <el-button plain icon="el-icon-delete" :disabled="!orderLines.length" @click="clearOrder">清空下单数</el-button>
         </div>
+      </div>
+      <div class="order-panel" v-if="orderBook.batches.length">
+        <h3>在途批次（{{ orderBook.batches.length }} 批）</h3>
+        <p class="batch-note">实际库存更新后，再将对应批次移出在途。</p>
+        <details class="order-batch" v-for="batch in orderBook.batches" :key="batch.id">
+          <summary>{{ formatDateTime(batch.savedAt) }} · 第 {{ batch.id }} 批 · {{ batch.lines.length }} 项，共 {{ batch.lines.reduce((sum, line) => sum + line.qty, 0) }} 件</summary>
+          <ul>
+            <li v-for="line in batch.lines" :key="line.key">{{ line.model_name }} · {{ line.variant_name }} × {{ line.qty }}</li>
+          </ul>
+          <el-button size="small" @click="copyOrderText(batch.lines)">复制清单</el-button>
+          <el-button size="small" type="success" plain @click="closeOrderBatch(batch)">已入库，移出在途</el-button>
+        </details>
       </div>
     </div>
   </div>
 
   <script>
     const ORDER_DRAFT_KEY = 'techm8_stock_order_draft_v1';
+    const ORDER_BOOK_KEY = 'techm8_stock_order_book_v1';
     // Column order mirrors the old home tracker sheet: home first, then the stores.
     const STORE_LABELS = {
       warehouse: '家里',
@@ -235,7 +263,8 @@
           lowOnly: false,
           lowThreshold: 2,
           hideEmpty: true,
-          orderDraft: this.readOrderDraft()
+          draftWriteFailed: false,
+          orderBook: this.readOrderBook()
         };
       },
       computed: {
@@ -286,6 +315,19 @@
             row.total += qty;
             if (item.store_code !== 'warehouse') row.store_total += qty;
           });
+          this.orderBook.batches.forEach(batch => {
+            batch.lines.forEach(line => {
+              if (map.has(line.key)) return;
+              map.set(line.key, {
+                ...line,
+                part_kind: this.partKind(line),
+                part_label: this.partLabel(line),
+                qty: {},
+                store_total: 0,
+                total: 0
+              });
+            });
+          });
           return Array.from(map.values()).sort((a, b) => this.compareLcdRows(a, b));
         },
         kindRows() {
@@ -308,9 +350,10 @@
               if (!words.every(word => text.includes(word))) return false;
             }
             if (this.lowOnly && row.total > this.lowThreshold) return false;
-            // Keep rows that have a draft order even when they would otherwise be hidden.
+            // Keep draft and incoming rows visible even when stock is zero.
             // Back glass only covers current models, so nothing there counts as an old model.
-            if (this.hideEmpty && row.part_kind !== 'glass' && row.total === 0 && !this.lowOnly && !this.orderQty(row) && this.isAllZeroModel(row)) return false;
+            if (this.hideEmpty && row.part_kind !== 'glass' && row.total === 0 && !this.lowOnly
+              && !this.orderQty(row) && !this.incomingQty(row) && this.isAllZeroModel(row)) return false;
             return true;
           });
         },
@@ -341,40 +384,35 @@
           return entries;
         },
         footerTotals() {
-          const result = { stores: {}, store_total: 0, total: 0, order: 0 };
+          const result = { stores: {}, store_total: 0, total: 0, incoming: 0, order: 0 };
           this.visibleRows.forEach(row => {
             Object.keys(row.qty).forEach(code => {
               result.stores[code] = (result.stores[code] || 0) + row.qty[code];
             });
             result.store_total += row.store_total;
             result.total += row.total;
+            result.incoming += this.incomingQty(row);
             result.order += this.orderQty(row);
           });
           return result;
         },
+        incomingByKey() {
+          const quantities = new Map();
+          this.orderBook.batches.forEach(batch => {
+            batch.lines.forEach(line => {
+              quantities.set(line.key, (quantities.get(line.key) || 0) + line.qty);
+            });
+          });
+          return quantities;
+        },
         orderLines() {
-          return this.pivotRows
-            .filter(row => this.orderQty(row) > 0)
-            .map(row => ({ row, qty: this.orderQty(row) }));
+          return this.linesForDraft(this.orderBook.draft);
         },
         orderTotalQty() {
           return this.orderLines.reduce((sum, line) => sum + line.qty, 0);
         },
         orderText() {
-          const sections = [
-            { kind: 'screen', title: '【屏幕】', format: row => row.model_name + ' ' + row.part_label },
-            { kind: 'battery', title: '【电池】', format: row => row.model_name + ' 电池' },
-            { kind: 'glass', title: '【后玻璃】', format: row => row.model_name + ' 后玻璃 ' + row.part_label }
-          ];
-          const parts = [];
-          sections.forEach(section => {
-            const lines = this.orderLines.filter(line => line.row.part_kind === section.kind);
-            if (!lines.length) return;
-            if (parts.length) parts.push('');
-            parts.push(section.title);
-            lines.forEach(line => parts.push(section.format(line.row) + ' x' + line.qty));
-          });
-          return parts.join('\n');
+          return this.formatOrderText(this.orderLines);
         }
       },
       watch: {
@@ -385,6 +423,25 @@
         }
       },
       methods: {
+        formatOrderText(orderLines) {
+          const sections = [
+            { kind: 'screen', title: '【屏幕】', format: row => row.model_name + ' ' + row.part_label },
+            { kind: 'battery', title: '【电池】', format: row => row.model_name + ' 电池' },
+            { kind: 'glass', title: '【后玻璃】', format: row => row.model_name + ' 后玻璃 ' + row.part_label }
+          ];
+          const parts = [];
+          sections.forEach(section => {
+            const lines = orderLines.filter(line => this.partKind(line) === section.kind);
+            if (!lines.length) return;
+            if (parts.length) parts.push('');
+            parts.push(section.title);
+            lines.forEach(line => parts.push(section.format({
+              ...line,
+              part_label: this.partLabel(line)
+            }) + ' x' + line.qty));
+          });
+          return parts.join('\n');
+        },
         rowKey(item) {
           return [
             String(item.category_key || '').toLowerCase(),
@@ -410,42 +467,114 @@
           return Object.prototype.hasOwnProperty.call(row.qty, store.store_code) ? row.qty[store.store_code] : null;
         },
         orderQty(row) {
-          return Number(this.orderDraft[row.key]) || 0;
+          return this.validOrderQty(this.orderBook.draft[row.key]);
+        },
+        incomingQty(row) {
+          return this.incomingByKey.get(row.key) || 0;
+        },
+        validOrderQty(value) {
+          const qty = Math.floor(Number(value));
+          return Number.isSafeInteger(qty) && qty > 0 ? qty : 0;
+        },
+        linesForDraft(draft) {
+          return this.pivotRows.flatMap(row => {
+            const qty = this.validOrderQty(draft[row.key]);
+            return qty ? [{
+              key: row.key,
+              category_key: row.category_key,
+              model_name: row.model_name,
+              variant_name: row.variant_name,
+              qty
+            }] : [];
+          });
         },
         setOrderQty(row, value) {
-          const qty = Math.max(0, Math.floor(Number(value) || 0));
-          const next = Object.assign({}, this.orderDraft);
-          if (qty) next[row.key] = qty;
-          else delete next[row.key];
-          this.orderDraft = next;
-          this.writeOrderDraft();
+          const book = this.latestOrderBook();
+          const draft = { ...book.draft };
+          const qty = this.validOrderQty(value);
+          if (qty) draft[row.key] = qty;
+          else delete draft[row.key];
+          const next = { ...book, draft };
+          // Keep an editable draft in memory if browser storage is unavailable.
+          this.orderBook = next;
+          if (!this.writeOrderBook(next)) this.draftWriteFailed = true;
         },
-        readOrderDraft() {
+        readOrderBook() {
+          const empty = { draft: {}, batches: [], nextId: 1 };
           try {
-            const parsed = JSON.parse(window.localStorage.getItem(ORDER_DRAFT_KEY) || '{}');
-            return parsed && typeof parsed === 'object' ? parsed : {};
+            const saved = JSON.parse(window.localStorage.getItem(ORDER_BOOK_KEY) || 'null');
+            if (saved && saved.draft && Array.isArray(saved.batches)) return saved;
+            const legacy = JSON.parse(window.localStorage.getItem(ORDER_DRAFT_KEY) || '{}');
+            if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) empty.draft = legacy;
           } catch (error) {
-            return {};
+            // The page can still load inventory if local data is unavailable.
+          }
+          return empty;
+        },
+        latestOrderBook() {
+          const saved = this.readOrderBook();
+          return this.draftWriteFailed ? { ...saved, draft: this.orderBook.draft } : saved;
+        },
+        writeOrderBook(book) {
+          try {
+            window.localStorage.setItem(ORDER_BOOK_KEY, JSON.stringify(book));
+            this.orderBook = book;
+            this.draftWriteFailed = false;
+            return true;
+          } catch (error) {
+            return false;
           }
         },
-        writeOrderDraft() {
-          try {
-            window.localStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify(this.orderDraft));
-          } catch (error) {
-            // Draft just won't survive a reload.
+        syncOrderBook(event) {
+          if (event.key === ORDER_BOOK_KEY || event.key === ORDER_DRAFT_KEY) this.orderBook = this.latestOrderBook();
+        },
+        saveOrderBatch() {
+          if (this.loading || this.loadError) return;
+          const book = this.latestOrderBook();
+          const lines = this.linesForDraft(book.draft);
+          if (!lines.length) return;
+          const draft = { ...book.draft };
+          lines.forEach(line => delete draft[line.key]);
+          const batch = { id: book.nextId, savedAt: new Date().toISOString(), lines };
+          const next = { draft, batches: [batch, ...book.batches], nextId: book.nextId + 1 };
+          if (!this.writeOrderBook(next)) {
+            this.$message.error('浏览器无法保存这批货，下单数量已保留。');
+            return;
           }
+          this.$message.success('已保存为在途批次。');
+        },
+        async closeOrderBatch(batch) {
+          try {
+            await this.$confirm('请在实际库存更新后确认。确认后，本批数量会从在途中扣除。', '确认已入库', {
+              confirmButtonText: '已入库',
+              cancelButtonText: '返回',
+              type: 'warning'
+            });
+          } catch (cancelled) {
+            return;
+          }
+          const book = this.latestOrderBook();
+          const batches = book.batches.filter(item => item.id !== batch.id || item.savedAt !== batch.savedAt);
+          if (batches.length === book.batches.length) return;
+          if (!this.writeOrderBook({ ...book, batches })) {
+            this.$message.error('浏览器无法更新在途批次。');
+            return;
+          }
+          this.$message.success('已移出在途。');
+          this.loadInventory();
         },
         clearOrder() {
           this.$confirm('清空所有下单数？', '确认', { type: 'warning' })
             .then(() => {
-              this.orderDraft = {};
-              this.writeOrderDraft();
+              if (!this.writeOrderBook({ ...this.latestOrderBook(), draft: {} })) {
+                this.$message.error('浏览器无法保存，下单数量已保留。');
+              }
             })
             .catch(() => {});
         },
-        async copyOrderText() {
+        async copyOrderText(lines = this.orderLines) {
           try {
-            await navigator.clipboard.writeText(this.orderText);
+            await navigator.clipboard.writeText(this.formatOrderText(lines));
             this.$message.success('已复制，可以直接粘贴到微信');
           } catch (error) {
             this.$message.error('复制失败，请手动选中文字复制');
@@ -633,7 +762,11 @@
         }
       },
       mounted() {
+        window.addEventListener('storage', this.syncOrderBook);
         this.loadInventory();
+      },
+      beforeDestroy() {
+        window.removeEventListener('storage', this.syncOrderBook);
       }
     })).catch(error => {
       console.error(error);
