@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TECHM8 · Close shift</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0;background:#f2f6f7;color:#172a30;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+header,nav,.line,.row,footer { display:flex;align-items:center;gap:12px;flex-wrap:wrap }
+header { background:#123c34;color:white;padding:14px max(4%,calc((100% - 1060px)/2)) }
+header strong {letter-spacing:1px}
+header small {color:#ffdf99}
+main {max-width:1100px;margin:auto;padding:20px}
+nav {margin:0 0 18px;gap:5px}
+nav span {flex:1;padding:9px 0;border-bottom:3px solid #cfdbdf;color:#526672;font-weight:600}
+nav .active {color:#00765f;border-color:#008a70}
+h1,h2,p {margin:0}
+h1 {font-size:25px;letter-spacing:-.6px}
+h2,summary {font-size:16px;font-weight:700}
+summary {cursor:pointer;padding:15px 0}
+section,details {background:white;border:1px solid #d8e3e6;border-radius:15px;padding:16px;margin:12px 0}
+details {padding:0 16px}
+details[open] {padding-bottom:14px}
+summary small {color:#08745f;margin-left:8px}
+.row {padding:10px 0;border-top:1px solid #e7edef;align-items:flex-end}
+.line {justify-content:space-between}
+label {display:grid;gap:4px;flex:1;min-width:100px;color:#48616b;font-size:12px;font-weight:650}
+input,select,button {font:inherit;border-radius:9px;padding:10px 12px;border:1px solid #cfdde2;background:white;color:inherit;min-width:0}
+input,select {width:100%;font-size:15px;font-weight:500;color:#152c32}
+button {cursor:pointer;color:#006d5b;font-weight:650;min-height:42px}
+button:hover {background:#edf8f5}
+.primary {background:#007e68;color:white;border-color:#007e68}
+.primary:hover {background:#006251}
+.confirmed {background:#e2f6ee;color:#066449}
+.remove,.warn {color:#ab381a}
+.muted,small {color:#516873;font-size:13px}
+footer {position:sticky;bottom:0;background:#f2f6f7;padding:12px 0;justify-content:flex-end;border-top:1px solid #d3dfe2}
+footer p {margin-right:auto}
+.columns {display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.count label {grid-template-columns:54px 1fr;align-items:center;font-size:15px;margin-top:8px}
+.count input {background:#f3f7f8}
+.amount {font-size:26px;font-weight:750;color:#00775f}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th {text-align:right;border-bottom:1px solid #e1eaec;padding:10px 3px}
+th {font-size:12px;color:#49636b}
+td:first-child,th:first-child {text-align:left}
+td input {max-width:128px;text-align:right}
+.bank {background:#e1f5ed;border-color:#a6dcca;text-align:center}
+.bank b {display:block;font-size:clamp(23px,4vw,37px);color:#006551}
+details[data-group="parts"] {border:2px solid #d28a17;background:#fff9e9;box-shadow:inset 5px 0 #eaa526}
+details[data-group="parts"] summary {color:#7c4305;font-size:18px;text-transform:uppercase}
+details[data-group="parts"] button[data-add] {background:#894b05;color:white;margin:10px 0 0;border-color:#894b05}
+details[data-group="parts"] .row {border-color:#ebd09b}
+@media(max-width:720px){.columns:not(.count) {grid-template-columns:1fr;gap:0}main {padding:10px}section,details {padding-inline:10px}td,th,nav {font-size:12px}.row label {min-width:42%}footer button {flex:1}td input {padding:6px;width:84px}header {gap:6px}.count label {grid-template-columns:40px 1fr}}
+</style>
+<header><strong>TECHM8</strong><span id="context"></span>
+<button id="exit" style="margin-left:auto">Back to POS</button></header>
+<main>
+<nav><span>1　Daily report</span><span>2　Count & reconcile</span><span>3　Summary</span></nav>
+<form id="workflow"></form>
+</main>
+
+<script>
+'use strict';
+const form = document.querySelector('#workflow');
+const bridge = parent.techm8Close;
+if(!bridge) throw Error('Open Close shift from POS.');
+const data = bridge.data;
+const key = 'techm8:closing:'+JSON.stringify([data.store,data.date,bridge.shiftId,data.staff]);
+document.querySelector('#context').textContent = [data.store,data.staff,data.date].join(' · ');
+const exit = document.querySelector('#exit');
+exit.onclick = () => bridge.exit();
+const money = cents => (cents / 100).toLocaleString('en-AU',{style:'currency',currency:'AUD'});
+const cents = value => Math.round(Number(value || 0)*100);
+const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const items = new Map(data.inventory.map(item=>[
+  [item.model,item.variant].filter(Boolean).join(' · ')+' (#'+item.id+')',item
+]));
+const inventory = Object.fromEntries(Array.from(items,([label,item])=>[label,item.qty]));
+const source = {
+  repairs:data.repairs.map(r=>[r.invoice_number,r.model_and_color,r.problem_and_parts_used,r.tech_name||data.staff,r.amount]),
+  sales:data.sales.map(r=>[r.invoice_number,r.model_color_gb,r.imei_no,r.new_or_used,r.staff_name,r.amount]),
+  buybacks:data.buybacks.map(r=>[r.reference,r.model_color_gb_condition,r.imei,r.payout_method,r.staff_name,r.amount])
+};
+const tenders = bridge.methods.filter(m=>m.key!=='cash').map(m=>({
+  key:m.key,label:m.key==='card'?'Card / EFTPOS':m.label,system:cents(data.system[m.key])
+}));
+function tenderValues(){
+  return tenders.map(({key,label,system})=>{
+    const value=shift[key] ?? (system===0?'0.00':'');
+    const actual=value===''?null:cents(value);
+    return {key,label,system,value,actual,variance:actual===null?null:actual-system};
+  });
+}
+const auto = {
+  repairs:['Repair lines',['Invoice','Model & colour','Work / parts','Technician','Amount']],
+  sales:['Device sales info',['Invoice','Model & storage','IMEI','Condition','Staff','Amount']],
+  buybacks:['Device buyback info',['Reference','Model & storage','IMEI','Payout','Staff','Amount']]
+};
+const manual = {
+  faulty:['Faulty & broken LCDs',['Model / colour','Part','Issue','Technician']],
+  times:['Time-sheet',['Name','Start','End','Break (hours)']],
+  expenses:['Cash expenses, refunds & buybacks',['Type','Reference / reason','Amount']],
+  missing:['Missing sales',['Product / service','Staff','Price','Comments']],
+  parts:['Parts stock reduction',['Stock item','Action','Qty']]
+};
+const staffNames = [...data.staff_names];
+const choices = {Name:staffNames,Staff:staffNames,Technician:staffNames,'Stock item':items.size?Object.keys(inventory):null,Action:['Sold','Faulty','Broken','Send to other'],Type:['Expense','Unrecorded cash refund','Unrecorded cash buyback']};
+function newShift(){
+  const report = {id:crypto.randomUUID(),page:1,counts:{},version:data.version};
+  for(const name of Object.keys(auto)){
+    report[name] = source[name].map(values=>({values:values.map(v=>v??''),confirmed:false}));
+  }
+  for(const name of Object.keys(manual)) report[name]=[];
+  const draft=data.draft || {};
+  report.times=(draft.end_of_day?.timesheet_lines||[]).map(r=>({values:[r.name,timeValue(r.start_time),timeValue(r.end_time),r.break_time||'0']}));
+  if(!report.times.length) report.times.push({values:[data.staff,'','','0']});
+  report.parts=(draft.lcd_lines||[]).map(r=>({values:[
+    Array.from(items).find(([,item])=>String(item.id)===String(r.inventory_item_id))?.[0]||'',
+    choices.Action.find(action=>action.toLowerCase().replaceAll(' ','_')===r.action_type)||'',r.quantity
+  ]}));
+  report.faulty=(draft.faulty_broken_lines||[]).map(r=>({values:[r.model_no_color,r.faulty_part_name,r.mention_issue,r.tech_name]}));
+  report.missing=(draft.missing_sales_lines||[]).map(r=>({values:[r.product_name_service,r.staff_name,r.price,r.comments]}));
+  report.expenses=(draft.cash_expense_lines||[]).map(r=>({values:['Expense',r.expense,r.amount]}));
+  return report;
+}
+function timeValue(value){
+  if(value==null || value==='') return '';
+  if(String(value).includes(':')) return String(value).padStart(5,'0');
+  const minutes=Math.round(Number(value)*60);
+  return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
+function hours(value){
+  const [h,m]=value.split(':').map(Number);
+  return Number((h+m/60).toFixed(4));
+}
+function load(){
+  const fresh=newShift();
+  const saved=JSON.parse(localStorage.getItem(key));
+  if(saved?.version===data.version) return saved;
+  if(data.existing){
+    fresh.page=2;
+    fresh.expenses=[];
+    fresh.parts=[];
+    return fresh;
+  }
+  if(!saved) return fresh;
+  for(const name of Object.keys(manual)) fresh[name]=saved[name];
+  return fresh;
+}
+let shift=load();
+function save(){
+  try {
+    localStorage.setItem(key,JSON.stringify(shift));
+    return true;
+  } catch(error){
+    alert('Cannot save this draft. Check browser storage before continuing.');
+    return false;
+  }
+}
+function field(label,value,locked){
+  const safe=escapeText(value??'');
+
+  const options = choices[label];
+  if(options===staffNames && value && !staffNames.includes(value)) staffNames.push(value);
+  if(options) return '<label>'+label+'<select required><option value="">Select…</option>'+
+    options.map(option=>'<option '+(option===value?'selected':'')+'>'+escapeText(option)+'</option>').join('')+'</select></label>';
+  let attrs='type="text"';
+  if(['Amount','Price','Break (hours)'].includes(label)) attrs='type="number" min="0" step="0.01"';
+  if(label==='Qty') attrs='type="number" min="1" step="1"';
+  if(['Start','End'].includes(label)) attrs='type="time"';
+  return '<label>'+label+'<input '+attrs+' value="'+safe+'" '+(locked?'readonly ':'')+(locked||label==='Comments'?'':'required')+'></label>';
+}
+function rows(name){
+  const [title,labels]=auto[name] || manual[name];
+  const automatic=!!auto[name];
+  const content=shift[name].map((row,index)=>{
+    const inputs=labels.map((label,i)=>field(label,row.values[i],automatic && (name!=='repairs'||i===0||label==='Amount'))).join('');
+    const action=automatic?'<button type="button" data-confirm class="'+(row.confirmed?'confirmed':'primary')+'">'+(row.confirmed?'✓ Confirmed':'Confirm')+'</button>':
+      '<button type="button" class="remove" data-remove>Remove</button>';
+    return '<div class="row" data-name="'+name+'" data-index="'+index+'">'+inputs+action+'</div>';
+  }).join('');
+  if(automatic) return '<section><h2>'+title+'</h2>'+content+'</section>';
+  let note='';
+  if(name==='parts') note='Check all screens and batteries used today. Enter each stock item and action once, with the total quantity.';
+  if(name==='parts' && !items.size) note='Stock setup pending. Enter the model and part manually. Usage will be sent to the manager for reconciliation.';
+  if(name==='expenses') note='POS refunds and buybacks are already included. Only enter additional cash paid out. Use a unique receipt reference.';
+  if(name==='faulty') note='Report only. Record actual stock movements under Parts stock reduction.';
+  return '<details data-group="'+name+'" '+(name==='parts'||shift[name].length?'open':'')+'><summary>'+title+' <small>'+shift[name].length+'</small></summary><p class="muted">'+note+'</p>'+content+'<button type="button" data-add="'+name+'">＋ Add row</button></details>';
+}
+function pending(){
+  return Object.keys(auto).flatMap(name=>shift[name]).filter(row=>!row.confirmed).length;
+}
+function reportPage(){
+  return '<h1>Daily report</h1><p class="muted">Check each record, then enter today’s times and stock movements.</p>'+
+    ['parts','repairs','faulty','sales','buybacks','times','expenses','missing'].map(rows).join('')+
+    '<footer><p id="remaining">'+pending()+' to confirm</p><button class="primary">Confirm & save · Print</button></footer>';
+}
+function calculate(){
+  const opening=cents(data.opening);
+  const closing=Object.entries(shift.counts).reduce((total,[value,count])=>total+Number(value)*Number(count),0);
+  const banking=closing-opening;
+  const expenses=shift.expenses.reduce((sum,row)=>sum+cents(row.values[2]),0);
+  const expected=cents(data.system.cash)-expenses-cents(data.prior_expense);
+  return {opening,closing,banking,expected,cashDiff:banking-expected,payments:tenderValues()};
+}
+function printSlip(){
+  bridge.print();
+}
+function countGroup(title,values){
+  return '<div><h2>'+title+'</h2>'+values.map(value=>'<label>'+(value>=100?'$'+value/100:value+'c')+
+    '<input type="number" min="0" step="1" max="99999" inputmode="numeric" placeholder="0" data-value="'+value+'" value="'+escapeText(shift.counts[value]??'')+'"></label>').join('')+'</div>';
+}
+function difference(value){
+  if(value===null) return '—';
+  return '<span class="'+(value?'warn':'')+'">'+(value>0?'+':'')+money(value)+'</span>';
+}
+function comparison(t,editing){
+  const rows=(t.payments || tenderValues()).map(({key,label,system,value,actual,variance})=>{
+    const placeholder=key==='card'?'Slip net':'0.00';
+    const entry=editing
+      ? '<input aria-label="'+label+'" id="'+key+'" data-tender type="number" inputmode="decimal" step="0.01" required placeholder="'+placeholder+'" value="'+escapeText(value)+'">'
+      : money(actual);
+    return '<tr><td>'+label+'</td><td>'+money(system)+'</td><td>'+entry+'</td><td id="'+key+'Diff">'+difference(variance)+'</td></tr>';
+  });
+  return '<table><thead><tr><th>Payment</th><th>System</th><th>Actual</th><th>Variance</th></tr></thead><tbody>'+
+    '<tr><td>Cash net</td><td>'+money(t.expected)+'</td><td id="net">'+money(t.banking)+'</td><td id="cashDiff">'+difference(t.cashDiff)+'</td></tr>'+
+    rows.join('')+'</tbody></table>';
+}
+function cashPage(){
+  return '<div class="line"><h1>Close shift</h1><button type="button" data-print>Reprint slip</button></div>'+
+    '<section class="columns count">'+countGroup('Notes',[10000,5000,2000,1000,500])+countGroup('Coins',[200,100,50,20,10,5])+'</section>'+
+    '<section><div class="line"><label>Opening float<strong class="amount">'+money(cents(data.opening))+'</strong></label><div>Closing cash counted<div class="amount" id="total"></div></div></div>'+
+    comparison(calculate(),true)+'<p id="warning" class="warn"></p></section>'+
+    '<footer>'+(data.existing?'<p>Daily report '+escapeText(data.existing)+' already submitted. Reconcile this shift only.</p>':'<button type="button" data-back>Back to report</button>')+'<button class="primary">Submit & close shift</button></footer>';
+}
+function updateCash(){
+  const t=calculate();
+  document.querySelector('#total').textContent=money(t.closing);
+  document.querySelector('#net').textContent=money(t.banking);
+  document.querySelector('#cashDiff').innerHTML=difference(t.cashDiff);
+  for(const payment of t.payments){
+    document.getElementById(payment.key+'Diff').innerHTML=difference(payment.variance);
+  }
+  const offset=t.payments.find(payment=>payment.variance===-t.cashDiff);
+  document.querySelector('#warning').textContent=t.cashDiff && offset
+    ? 'Cash and '+offset.label+' differences cancel out. Check the payment methods.' : '';
+}
+function stockAfter(){
+  const remaining={...inventory};
+  const entered=new Set();
+  for(const {values:[item,action,quantity]} of shift.parts){
+    const entry=item+'|'+action;
+    if(entered.has(entry)) throw Error('Duplicate part and action. Combine the quantities in one row for '+item+'.');
+    entered.add(entry);
+    if(!items.size) continue;
+    if(!items.has(item)) throw Error('Select a current stock item.');
+    remaining[item]-=Number(quantity);
+    if(remaining[item]<0) throw Error('Insufficient stock for '+item+'. Available: '+inventory[item]);
+  }
+  return remaining;
+}
+function summary(){
+  const t=shift.totals;
+  const repairs=new Map();
+  for(const {values} of shift.repairs){
+    const label=values[1].trim()+' '+values[2].trim().replace(/ replacement$/i,'');
+    repairs.set(label,(repairs.get(label)||0)+1);
+  }
+  const lines=Array.from(repairs,([label,qty])=>'<div class="row">'+escapeText(label)+' × '+qty+'</div>').join('');
+  return '<h1>Shift closed</h1><p class="muted">'+escapeText(shift.code||data.existing||'Daily report submitted')+'</p>'+
+    '<div class="columns"><section><h2>Repairs</h2>'+lines+'</section><section><h2>End of day</h2>'+comparison(t,false)+'</section></div>'+
+    '<section class="bank"><p>Closing '+money(t.closing)+' − Opening '+money(t.opening)+'</p><div class="columns"><div>Banking<b>'+money(t.banking)+'</b></div><div>Keep in till<b>'+money(Math.min(t.opening,t.closing))+'</b></div></div>'+
+    (t.banking<0?'<p class="warn">Do not bank cash. Float short by '+money(-t.banking)+'.</p>':'Keep small notes and coins for tomorrow.')+'</section>'+
+    '<section><h2>Send two photos</h2>1. POS slip and EFTPOS settlement together<br>2. Opening float and sealed cash bag with date and amount</section>'+
+    '<footer><button type="button" data-print>Reprint slip</button><button type="button" data-done class="primary">Done</button></footer>';
+}
+function render(){
+  document.querySelectorAll('nav span').forEach((el,i)=>el.classList.toggle('active',i+1===shift.page));
+  form.innerHTML=shift.page===1?reportPage():shift.page===2?cashPage():summary();
+  if(shift.page===2) updateCash();
+}
+function navigate(page){
+  const before=shift.page;
+  shift.page=page;
+  if(!save()){shift.page=before;return;}
+  render();
+  window.scrollTo(0,0);
+}
+form.addEventListener('input',event=>{
+  const input=event.target;
+  const row=input.closest('[data-name]');
+  if(row){
+    const line=shift[row.dataset.name][row.dataset.index];
+    line.values[Array.from(row.querySelectorAll('input,select')).indexOf(input)]=input.value;
+    if(auto[row.dataset.name]){
+      line.confirmed=false;
+      const button=row.querySelector('button');
+      button.className='primary';
+      button.textContent='Confirm';
+      document.querySelector('#remaining').textContent=pending()+' to confirm';
+    }
+  }
+  if(input.dataset.value) shift.counts[input.dataset.value]=input.value;
+  if(input.hasAttribute('data-tender')) shift[input.id]=input.value;
+  if(shift.page===2) updateCash();
+  save();
+});
+form.addEventListener('click',event=>{
+  const button=event.target.closest('button[type=button]');
+  if(!button) return;
+  if(button.hasAttribute('data-done')) return bridge.exit();
+  if(button.hasAttribute('data-print')) return printSlip();
+  if(button.hasAttribute('data-back')) return navigate(1);
+  const row=button.closest('[data-name]');
+  const name=button.dataset.add||row.dataset.name;
+  if(button.hasAttribute('data-confirm')){
+    if(Array.from(row.querySelectorAll('input,select')).some(input=>!input.reportValidity())) return;
+    shift[name][row.dataset.index].confirmed=true;
+    button.textContent='✓ Confirmed';
+    button.className='confirmed';
+    document.querySelector('#remaining').textContent=pending()+' to confirm';
+  } else {
+    if(button.dataset.add) shift[name].push({values:manual[name][1].map(label=>label==='Qty'?1:'')});
+    else shift[name].splice(Number(row.dataset.index),1);
+    const group=button.closest('details');
+    group.outerHTML=rows(name);
+    const updated=form.querySelector('[data-group="'+name+'"]');
+    updated.open=true;
+    if(button.dataset.add) updated.querySelector('.row:last-of-type input,.row:last-of-type select')?.focus();
+  }
+  save();
+});
+form.addEventListener('invalid',event=>{
+  const group=event.target.closest('details');
+  if(group) group.open=true;
+},true);
+function buildReport(){
+  const pendingParts=items.size?[]:shift.parts.map(({values:[item,action,qty]})=>({item,action,qty}));
+  return {
+    notes:[data.draft?.notes, ...pendingParts.map(row=>'Stock review pending: '+row.item+' · '+row.action+' × '+row.qty)].filter(Boolean).join(' | '),
+    pending_parts:pendingParts,
+    repair_lines:shift.repairs.map(({values,confirmed},i)=>({
+      ...data.repairs[i],model_and_color:values[1],problem_and_parts_used:values[2],tech_name:values[3],confirmed
+    })),
+    device_sales_lines:data.sales.map((row,i)=>({...row,staff_name:shift.sales[i].values[4]})),
+    device_buyback_lines:data.buybacks.map((row,i)=>({...row,staff_name:shift.buybacks[i].values[4]})),
+    lcd_lines:items.size ? shift.parts.map(({values:[label,action,quantity]})=>({
+      inventory_item_id:items.get(label).id,action_type:action.toLowerCase().replaceAll(' ','_'),quantity:Number(quantity)
+    })) : [],
+    timesheet_lines:shift.times.map(({values:[name,start,end,rest]})=>({
+      name,start_time:hours(start),end_time:hours(end),break_time:Number(rest)
+    })),
+    faulty_broken_lines:shift.faulty.map(({values:[model_no_color,faulty_part_name,mention_issue,tech_name]})=>({
+      model_no_color,faulty_part_name,mention_issue,tech_name
+    })),
+    missing_sales_lines:shift.missing.map(({values:[product_name_service,staff_name,price,comments]})=>({
+      product_name_service,staff_name,price,comments
+    })),
+    cash_expense_lines:shift.expenses.map(({values:[type,reference,amount]})=>({
+      expense:type+' · '+reference,reference,amount,origin:'extra'
+    }))
+  };
+}
+let submitting=false;
+form.onsubmit=async event=>{
+  event.preventDefault();
+  if(submitting) return;
+  if(shift.page===1){
+    if(pending()){
+      const next=form.querySelector('button.primary[data-confirm]');
+      next.scrollIntoView({block:'center'});
+      next.focus();
+      document.querySelector('#remaining').textContent='Confirm each record first · '+pending()+' remaining';
+      return;
+    }
+    if(shift.expenses.some(row=>cents(row.values[2])<=0)) return alert('Enter a positive cash expense.');
+    if(!shift.times.length) return alert('Add a staff timesheet.');
+    if(shift.times.some(({values:[,start,end,rest]})=>hours(end)-hours(start)<=Number(rest))) return alert('Check shift start, end and break.');
+    const refs=new Set(shift.buybacks.map(row=>row.values[0].toLowerCase()));
+    for(const {values} of shift.expenses){
+      const ref=values[1].trim().toLowerCase();
+      if(!ref || refs.has(ref)) return alert('Use a unique reference. Recorded buybacks are already included.');
+      refs.add(ref);
+    }
+    try { stockAfter(); } catch(error){return alert(error.message);}
+    navigate(2);
+    if(shift.page===2) printSlip();
+  } else if(shift.page===2){
+    const totals=calculate();
+    if(!Object.values(shift.counts).some(v=>v!=='')) return alert('Count the cash first. Enter 0 for an empty drawer.');
+    const differences=[{label:'Cash',variance:totals.cashDiff}, ...totals.payments]
+      .filter(row=>row.variance)
+      .map(row=>row.label+' '+money(row.variance));
+    if(differences.length && !confirm('Variance: '+differences.join(' · ')+'. Close with these differences?')) return;
+    submitting=true;
+    exit.disabled=true;
+    form.inert=true;
+    const submit=form.querySelector('footer .primary');
+    submit.textContent='Closing…';
+    try {
+      const result=await bridge.submit({
+        version:data.version, submission_id:shift.id, report:data.existing?null:buildReport(),
+        cash_counts:Object.fromEntries(Object.entries(shift.counts).filter(([,qty])=>qty!=='').map(([value,qty])=>[String(Number(value)/100),Number(qty)])),
+        actual:Object.fromEntries(totals.payments.map(row=>[row.key,row.actual/100]))
+      });
+      shift.code=result.report_code;
+      shift.totals=totals;
+      shift.page=3;
+      try { localStorage.removeItem(key); } catch { /* The server has already closed the shift. */ }
+      exit.textContent='Done';
+      render();
+      window.scrollTo(0,0);
+    } catch(error){
+      submit.textContent='Submit & close shift';
+      alert(error.message || 'Could not confirm closure. Retry this submission.');
+    } finally {
+      form.inert=false;
+      exit.disabled=false;
+      submitting=false;
+    }
+  }
+};
+render();
+</script>
+</html>
