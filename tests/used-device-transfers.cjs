@@ -73,6 +73,26 @@ const { chromium } = require('playwright');
     await page.waitForFunction(()=>!document.querySelector('#usedTransferReceiptDialog'));
     assert.ok(received.payload?.receipt_intake_key || received.receipt_intake_key);
     assert.equal(photos.length,1);
+    await page.evaluate(() => {
+      selectedRepairCustomer = () => ({id:'C-1',name:'Buyer',phone:'0400000000'});
+      state.usedDeviceTab='network';
+      const ready={...state.usedNetworkDevices[0],store_name:'Toowong',status:'ready_for_sale',sale_price:350};
+      state.usedNetworkDevices=[ready,{...ready,id:'held',online_hold:true},{...ready,id:'sent',transfer:{}}];
+      renderUsedDeviceView();
+    });
+    const sell=page.locator('[data-used-network-sell]');
+    assert.equal(await sell.count(),1);
+    let prompt;
+    page.once('dialog', async dialog=>{prompt=dialog.message();await dialog.dismiss();});
+    await sell.click();
+    assert.match(prompt,/TEST-SERIAL.*Toowong.*Park Ridge/s);
+    assert.equal(await page.evaluate(()=>state.cart.length),0);
+    page.once('dialog',dialog=>dialog.accept());
+    await sell.click();
+    const item=await page.evaluate(()=>posOrderLineFromCartItem(state.cart[0]));
+    assert.equal(item.source_store_code,'toowong');
+    assert.equal(item.checkout_store_code,'parkridge');
+    assert.equal(item.used_device_id,device.id);
     assert.deepEqual(errors,[]);
     console.log('PASS: transfers entry, destination selection, required photo upload and receipt confirmation');
   } finally {await browser.close();server.close();}

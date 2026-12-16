@@ -106,6 +106,28 @@ const { chromium } = require('playwright');
     });
     assert.equal(await badge.textContent(), '3');
     assert.equal(await page.evaluate(() => notificationSnapshot.rows.some(row => row.key === 'stock-transfer:1')), false);
+    await page.evaluate(async () => {
+      const original = window.Techm8StaffAuth.callRpc;
+      window.Techm8StaffAuth.callRpc = async (name, args) => {
+        if (name === 'acknowledge_pos_device_sale') {
+          window.ack = args;
+          return {ok:true};
+        }
+        return {...await original(), cross_store_sales: window.ack ? [] : [{
+          transfer_code:'DTR-1',name:'Test device',sold_by:'Sam',to_store_name:'Toowong',
+          invoice_number:123, payment_status:'deposit',sent_at:now
+        }]};
+      };
+      await refreshPosNotifications();
+    });
+    await page.locator('#posNotificationBell').click();
+    await rows.filter({hasText:'Sold by Sam at Toowong'}).locator('[data-notification-open]').click();
+    await page.getByText(/Deposit taken/).waitFor();
+    assert.equal(await page.evaluate(()=>window.ack),undefined);
+    await page.getByRole('button',{name:'Acknowledge',exact:true}).click();
+    await page.waitForFunction(()=>window.ack && !notificationSnapshot.loading);
+    assert.deepEqual(await page.evaluate(()=>window.ack),{session_token:'alice',target_store_code:'parkridge',target_transfer_code:'DTR-1'});
+    assert.equal(await rows.filter({hasText:'Sold by Sam'}).count(),0);
     assert.deepEqual(errors, []);
     console.log('PASS: scoped notifications, personal read state, shared booking completion, and Tracker routing');
   } finally {

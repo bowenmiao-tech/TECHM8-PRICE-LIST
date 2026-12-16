@@ -20676,6 +20676,9 @@
               ${here && !transfer ? `
                 <button class="used-sell-button" type="button" data-used-send="${escapeHtml(device.id)}" title="Send this device to another store">
                   <i class="bi bi-truck"></i> Send
+                </button>` : !here && !transfer && !device.online_hold && device.status === 'ready_for_sale' && numberValue(device.sale_price) > 0 ? `
+                <button class="used-sell-button" type="button" data-used-network-sell="${escapeHtml(device.id)}">
+                  <i class="bi bi-cart-plus"></i> Sell
                 </button>` : '<div class="used-network-spacer"></div>'}
             </article>
           `;}).join('') || `
@@ -20747,7 +20750,7 @@
                 <button class="used-sell-button" type="button" data-used-receive="${escapeHtml(transfer.transfer_code)}">
                   <i class="bi bi-box-arrow-in-down"></i> Receive
                 </button>` : ''}
-              ${waiting && !incoming ? `
+              ${waiting && !incoming && !snapshot.sale_invoice ? `
                 <button class="used-sell-button ghost" type="button" data-used-cancel-transfer="${escapeHtml(transfer.transfer_code)}">
                   <i class="bi bi-x-circle"></i> Cancel
                 </button>` : ''}
@@ -21998,8 +22001,8 @@
 
     // Sell goes straight from the device row to Checkout, for the customer
     // selected in the Checkout customer field.
-    function addUsedDeviceToCart(deviceId) {
-      const device = state.usedDevices.find(item => item.id === deviceId);
+    function addUsedDeviceToCart(deviceId, remote = null) {
+      const device = remote || state.usedDevices.find(item => item.id === deviceId);
       if (!device || device.status !== 'ready_for_sale') return;
       if (device.online_order) {
         showToast(usedDeviceOnlineOrderText(device));
@@ -22034,6 +22037,7 @@
         qty: 1,
         is_used_device: true,
         used_device_id: device.id,
+        ...(remote ? { source_store_code: device.store_code, checkout_store_code: repairTicketStoreCode() } : {}),
         buyer_customer_code: buyer.id,
         buyer_name: buyer.name,
         buyer_phone: buyer.phone,
@@ -22075,6 +22079,7 @@
         is_special: Boolean(item.is_special),
         is_used_device: Boolean(item.is_used_device),
         used_device_id: item.used_device_id || '',
+        ...(item.source_store_code ? { source_store_code: item.source_store_code, checkout_store_code: item.checkout_store_code } : {}),
         buyer_customer_code: item.buyer_customer_code || '',
         buyer_name: item.buyer_name || '',
         buyer_phone: item.buyer_phone || '',
@@ -23974,7 +23979,7 @@
         return;
       }
       if (state.cart.some(item => item.is_used_device)) {
-        els.paymentError.textContent = 'Used devices must be paid in full in store.';
+        els.paymentError.textContent = 'Take payment for used devices at the counter.';
         return;
       }
       if (session.payments.some(payment => ['Store Credit', 'Exchange Credit'].includes(paymentMethodLabel(payment.method)))) {
@@ -26587,8 +26592,8 @@
         showToast(`A part payment must be more than the new items (${money(saleTotal)}). They are paid first; the rest goes to the invoice balance.`);
         return;
       }
-      if (isDeposit && !balanceItems.length && state.cart.some(item => item.is_used_device)) {
-        showToast('Used devices must be paid in full. Remove the device to take a deposit.');
+      if (isDeposit && !balanceItems.length && state.cart.some(item => item.is_used_device && !item.source_store_code)) {
+        showToast('Devices held at this store must be paid in full. Check them out separately.');
         return;
       }
       const allocation = balanceItems.length ? allocateBalanceCheckoutPayments(normalizedPayments, saleTotal, balanceItems) : null;
@@ -26843,6 +26848,8 @@
       usedDeviceItems.forEach(item => {
         const device = state.usedDevices.find(entry => entry.id === item.used_device_id);
         if (device) device.status = 'sold';
+        const networkDevice = state.usedNetworkDevices.find(entry => entry.id === item.used_device_id);
+        if (networkDevice) networkDevice.status = 'sold';
       });
       if (repairTickets.length) resetRepairState();
 
@@ -27837,14 +27844,28 @@
         cancelUsedDeviceTransfer(cancelTransferButton.dataset.usedCancelTransfer);
         return;
       }
-      // A device held by another store opens nothing: there is no detail view
-      // this store is entitled to. Tapping the row is a no-op by design.
+      const remoteSell = event.target.closest('[data-used-network-sell]');
+      if (remoteSell) {
+        const device = state.usedNetworkDevices.find(item => item.id === remoteSell.dataset.usedNetworkSell);
+        const checkout = repairTicketStoreCode();
+        if (!device || device.store_code === checkout || device.transfer || device.online_hold || device.status !== 'ready_for_sale') return;
+        const destination = state.usedNetworkStores.find(store => store.store_code === checkout)?.store_name || checkout;
+        if (window.confirm([
+          'Is this the correct device?',
+          usedDeviceTitle(device) + ' · ' + usedDeviceSalePriceText(device),
+          [device.device_code || device.id, device.imei || device.serial_number].filter(Boolean).join(' · '),
+          'Currently at: ' + (device.store_name || device.store_code),
+          'Checkout at: ' + destination,
+          'Taking a deposit or full payment will create a transfer to ' + destination + ' and notify the original store.'
+        ].join('\n'))) addUsedDeviceToCart(device.id, device);
+        return;
+      }
       const networkRow = event.target.closest('[data-used-network-device]');
       if (networkRow) {
         const code = networkRow.dataset.usedNetworkDevice;
         const mine = state.usedNetworkDevices.find(item => item.id === code);
         if (mine && mine.store_code === repairTicketStoreCode()) openUsedDeviceDetail(code);
-        else showToast('That device is held by another store. Ask them to send it over.');
+        else showToast('Use Sell on an available device to check it out here.');
         return;
       }
       const statusButton = event.target.closest('[data-used-status]');
@@ -29331,7 +29352,7 @@
             <span>${escapeHtml(row.description)}</span>
             <small>${escapeHtml(row.date ? formatDateTime(row.date) : '')}</small>
           </button>
-          <button type="button" class="repair-action" data-notification-complete="${escapeHtml(row.key)}" aria-label="Mark handled: ${escapeHtml(row.title)}" title="Mark handled"><i class="bi bi-check-lg" aria-hidden="true"></i></button>
+          <button type="button" class="repair-action" data-notification-complete="${escapeHtml(row.key)}" aria-label="${row.type === 'device-sale' ? 'Acknowledge' : 'Mark handled'}: ${escapeHtml(row.title)}" title="${row.type === 'device-sale' ? 'Acknowledge' : 'Mark handled'}"><i class="bi bi-check-lg" aria-hidden="true"></i></button>
         </article>`).join('') +
         (!displayed.length && !status ? '<p>No notifications in this view.</p>' : '');
     }
@@ -29371,7 +29392,7 @@
       const [website, payments, devices, tasks] = results.map(result => result.status === 'fulfilled' ? result.value : {});
       const rows = [];
       const add = (type, id, title, description, date, record) => {
-        rows.push({ key: `${type}:${id}`, type, id, title, description, date, record });
+        rows.push({ key: type === 'device-sale' ? `device-transfer:sale-${id}` : `${type}:${id}`, type, id, title, description, date, record });
       };
       for (const booking of website.bookings || []) {
         add('booking', booking.booking_code, 'Website repair request',
@@ -29394,6 +29415,12 @@
         add('device-transfer', transfer.transfer_code, 'Incoming device',
           `${name || transfer.device_code} · From ${transfer.from_store_name}`, transfer.sent_at, transfer);
       }
+      for (const sale of tasks.cross_store_sales || []) {
+        // Keep the transfer namespace for per-staff read receipts.
+        add('device-sale', sale.transfer_code, `Sold by ${sale.sold_by} at ${sale.to_store_name}`,
+          [sale.name, sale.device_code, sale.identifier, 'Invoice #' + sale.invoice_number,
+            sale.payment_status === 'deposit' ? 'Deposit taken' : 'Paid in full'].filter(Boolean).join(' · '), sale.sent_at, sale);
+      }
       for (const listing of tasks.listings || []) {
         add('listing', listing.device_code, 'Device listing needs details',
           `${listing.name} · ${listing.blockers.join(' · ')}`, listing.created_at, listing);
@@ -29403,7 +29430,7 @@
         add('tracker', `${week}:${reset}`, 'Weekly Tracker ready', `Week of ${week}`, `${week}T00:00:00+10:00`, null);
       }
 
-      const sourceTypes = [['booking', 'stock-transfer'], ['payment'], ['device-transfer'], ['listing', 'tracker']];
+      const sourceTypes = [['booking', 'stock-transfer'], ['payment'], ['device-transfer'], ['listing', 'tracker', 'device-sale']];
       const failures = new Set(results.flatMap((result, index) => result.status === 'rejected' ? sourceTypes[index] : []));
       rows.push(...notificationSnapshot.rows.filter(row => failures.has(row.type)));
       let read = notificationSnapshot.read;
@@ -29434,6 +29461,17 @@
         notificationSnapshot.loading = false;
         notificationSnapshot.read.add(row.key);
         renderPosNotifications();
+      }
+      if (row.type === 'device-sale') {
+        notificationDialog.dataset.detail = row.key;
+        notificationContent.innerHTML = `<div class="pos-notification-booking">
+          <button type="button" class="repair-action" data-notification-back>Back to notifications</button>
+          <h3>${escapeHtml(row.title)}</h3>
+          <p>${escapeHtml(row.description)}</p>
+          <p>Transfer ${escapeHtml(row.id)} to ${escapeHtml(row.record.to_store_name)}</p>
+          <button type="button" class="repair-action primary" data-notification-complete="${escapeHtml(row.key)}">Acknowledge</button>
+        </div>`;
+        return;
       }
       if (row.type === 'booking') {
         const booking = row.record;
@@ -29509,7 +29547,11 @@
         if (button.dataset.notificationOpen) {
           await openPosNotification(row, scope);
         } else {
-          if (row.type === 'payment') {
+          if (row.type === 'device-sale') {
+            await window.Techm8StaffAuth.callRpc('acknowledge_pos_device_sale', {
+              session_token: scope.token, target_store_code: scope.store, target_transfer_code: row.id
+            });
+          } else if (row.type === 'payment') {
             if (!await acknowledgePaymentNotice(row.id)) return;
           } else {
             await notificationApi(scope, { action: row.type === 'booking' ? 'complete-booking' : 'complete-task', key: row.key });
