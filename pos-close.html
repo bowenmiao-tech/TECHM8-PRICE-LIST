@@ -52,7 +52,9 @@ details[data-group="parts"] summary {color:#7c4305;font-size:18px;text-transform
 details[data-group="parts"] button[data-add] {background:#894b05;color:white;margin:10px 0 0;border-color:#894b05}
 details[data-group="parts"] .row {border-color:#ebd09b}
 @media(max-width:720px){.columns:not(.count) {grid-template-columns:1fr;gap:0}main {padding:10px}section,details {padding-inline:10px}td,th,nav {font-size:12px}.row label {min-width:42%}footer button {flex:1}td input {padding:6px;width:84px}header {gap:6px}.count label {grid-template-columns:40px 1fr}}
+.pos-embedded body>header {display:none}
 </style>
+<script>if(new URLSearchParams(location.search).get('embed')==='pos') document.documentElement.classList.add('pos-embedded');</script>
 <header><strong>TECHM8</strong><span id="context"></span>
 <button id="exit" style="margin-left:auto">Back to POS</button></header>
 <main>

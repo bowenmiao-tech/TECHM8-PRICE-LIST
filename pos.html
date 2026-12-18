@@ -8779,6 +8779,13 @@
       pointer-events: none;
     }
 
+    .close-shift-host {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      background: #f2f6f7;
+    }
+
     @media (max-width: 720px) {
       .internal-tool-toolbar {
         align-items: flex-start;
@@ -12341,6 +12348,10 @@
       }
       const storeChanged = state.storeId !== storeId;
       if (storeChanged) {
+        if (dailyClose) {
+          if (!leaveDailyClose()) return false;
+          closeInternalTool();
+        }
         state.targetNumbersVisible = false;
         closeStocktakeEditor();
         closeProductVariantModal();
@@ -12523,6 +12534,11 @@
     }
 
     function setStaffContext(context, options = {}) {
+      // A different staff member or store must not inherit an open Close shift page.
+      if (dailyClose && (dailyClose.closed || state.selectedStaffName !== context.selectedName || state.storeId !== context.nextStoreId)) {
+        if (!leaveDailyClose({ chooseStaff: false })) return;
+        closeInternalTool();
+      }
       if (state.selectedStaffName !== context.selectedName) state.targetNumbersVisible = false;
       state.selectedStaffName = context.selectedName;
       state.scheduledStoreId = context.scheduledStoreId;
@@ -13704,26 +13720,54 @@
       return { system, actual };
     }
 
+    // The Close shift page currently shown inside POS, if any. Leaving the page
+    // ends it; the page keeps its own draft, and reopening loads fresh figures.
+    let dailyClose = null;
+
+    // Nothing may change the staff, store or page while the closure is being saved.
+    function lockDailyClose(session, locked) {
+      session.submitting = locked;
+      document.querySelector('.rail').inert = locked;
+      els.internalToolBackBtn.disabled = locked;
+      els.internalToolRefreshBtn.disabled = locked;
+    }
+
+    function leaveDailyClose(options = {}) {
+      const session = dailyClose;
+      if (!session) return true;
+      if (session.submitting) {
+        showToast('Closing shift. Please wait.');
+        return false;
+      }
+      dailyClose = null;
+      session.host.remove();
+      delete window.techm8Close;
+      els.internalToolRefreshBtn.hidden = false;
+      if (session.closed && options.chooseStaff !== false) {
+        loadPosStaffSetup().finally(() => openStaffModal({ canCancel: false }));
+      }
+      return true;
+    }
+
     async function openDailyClose() {
       if (!state.selectedStaffName) return openStaffModal({ canCancel: false });
-      if (els.endShiftBtn.disabled || window.techm8Close) return;
-      els.endShiftBtn.disabled = true;
-      const dialog = document.createElement('dialog');
-      dialog.style.cssText = 'width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:0;background:#f2f6f7;color:#17372f';
-      dialog.addEventListener('cancel', event => event.preventDefault());
-      dialog.innerHTML = '<p style="padding:24px">Loading today’s report…</p>';
-      document.body.append(dialog);
-      dialog.showModal();
-      let closed = false;
-      function exit() {
-        dialog.close();
-        dialog.remove();
-        delete window.techm8Close;
-        els.endShiftBtn.disabled = false;
-        if (closed) loadPosStaffSetup().finally(() => openStaffModal({ canCancel: false }));
-      }
+      if (dailyClose) return;
+      const host = document.createElement('div');
+      host.className = 'close-shift-host';
+      host.innerHTML = '<div class="internal-tool-loading" aria-live="polite"><span><i class="bi bi-arrow-repeat"></i> Loading today’s report…</span></div>';
+      const session = { host, submitting: false, closed: false };
+      const exit = () => { if (dailyClose === session) closeInternalTool(); };
+      if (state.activeView !== 'internal-tool') state.previousPosView = state.activeView || 'target';
+      state.activeInternalTool = 'close-shift';
+      els.internalToolTitle.textContent = 'Close Shift';
+      els.internalToolSubtitle.textContent = `${storeById(state.storeId).name} · ${state.selectedStaffName}`;
+      els.internalToolIcon.className = 'bi bi-box-arrow-right';
+      els.internalToolFrameWrap.append(host);
+      dailyClose = session;
+      setActiveView('internal-tool');
       try {
         const active = await syncCurrentShiftWithDatabase({ requireRemote: true });
+        if (dailyClose !== session) return;
         if (!active?.openingConfirmedAt) {
           exit();
           await ensureOpeningCash();
@@ -13746,6 +13790,7 @@
           return result;
         }
         const data = await request('prepare');
+        if (dailyClose !== session) return;
         window.techm8Close = {
           data, shiftId: active.id, methods: POS_TENDER_METHODS, exit,
           print() {
@@ -13755,24 +13800,31 @@
             if (!window.Techm8Takings.print(slip)) alert('Allow pop-ups and choose Reprint slip.');
           },
           async submit(values) {
-            const result = await request('submit', values);
-            closed = true;
-            clearActiveShift();
-            return result;
+            lockDailyClose(session, true);
+            try {
+              const result = await request('submit', values);
+              session.closed = true;
+              els.internalToolRefreshBtn.hidden = true;
+              clearActiveShift();
+              return result;
+            } finally {
+              lockDailyClose(session, false);
+            }
           }
         };
         const frame = document.createElement('iframe');
         frame.title = 'Close shift';
-        frame.style.cssText = 'display:block;border:0;width:100%;height:100%';
-        frame.src = './pos-close.html?v=20261216.1';
+        frame.className = 'internal-tool-frame';
+        frame.src = './pos-close.html?embed=pos&v=20261218.1';
         frame.onload = () => {
-          if (!frame.contentDocument?.querySelector('#workflow h1')) {
+          if (dailyClose === session && !frame.contentDocument?.querySelector('#workflow h1')) {
             exit();
             alert('Close shift page could not load. Refresh POS and retry.');
           }
         };
-        dialog.replaceChildren(frame);
+        host.replaceChildren(frame);
       } catch (error) {
+        if (dailyClose !== session) return;
         exit();
         alert(error.message || 'Daily report unavailable. Please retry.');
       }
@@ -15537,7 +15589,7 @@
 
     function openInternalTool(toolKey, query = '') {
       const tool = INTERNAL_TOOLS[toolKey];
-      if (!tool) return;
+      if (!tool || !leaveDailyClose()) return;
       if (state.activeView !== 'internal-tool') {
         state.previousPosView = state.activeView || 'target';
       }
@@ -15563,12 +15615,17 @@
     }
 
     function refreshInternalTool() {
+      if (dailyClose) {
+        if (!dailyClose.closed && leaveDailyClose()) openDailyClose();
+        return;
+      }
       if (!state.activeInternalTool || !els.internalToolFrame.src) return;
       els.internalToolFrameWrap.classList.remove('is-loaded');
       els.internalToolFrame.src = els.internalToolFrame.src;
     }
 
     function setActiveView(view) {
+      if (view !== 'internal-tool' && !leaveDailyClose()) return;
       state.activeView = view;
       const posApp = document.querySelector('.pos-app');
       posApp?.classList.toggle('transfer-mode', view === 'transfers');
@@ -15589,6 +15646,7 @@
       els.problemSolvingToolBtn.classList.toggle('active', view === 'internal-tool' && state.activeInternalTool === 'problem-solving');
       els.dailyReportToolBtn.classList.toggle('active', view === 'internal-tool' && state.activeInternalTool === 'daily-report');
       els.staffDocumentsToolBtn.classList.toggle('active', view === 'internal-tool' && state.activeInternalTool === 'staff-documents');
+      els.endShiftBtn.classList.toggle('active', view === 'internal-tool' && state.activeInternalTool === 'close-shift');
       if (view === 'target') {
         loadTodayProgress();
         loadDashboardAppleMap();
