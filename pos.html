@@ -9343,7 +9343,7 @@
       </nav>
       <nav class="rail-shortcuts" aria-label="Staff tools">
         <button id="problemSolvingToolBtn" class="rail-button" type="button" title="Problem Solving" aria-label="Open Problem Solving inside POS"><i class="bi bi-lightbulb"></i></button>
-        <button id="dailyReportToolBtn" class="rail-button" type="button" title="Daily Report" aria-label="Open Daily Report inside POS"><i class="bi bi-clipboard2-data"></i></button>
+        <button id="dailyReportToolBtn" class="rail-button" type="button" title="Receive Stock" aria-label="Open Receive Stock inside POS"><i class="bi bi-box-seam"></i></button>
         <button id="staffDocumentsToolBtn" class="rail-button" type="button" title="Staff Documents" aria-label="Open Staff Documents inside POS"><i class="bi bi-folder2-open"></i></button>
       </nav>
       <div class="rail-bottom">
@@ -10877,9 +10877,9 @@
         url: './problem-solving.html?embed=pos'
       },
       'daily-report': {
-        title: 'Daily Report',
-        subtitle: 'Complete and submit today\'s store report',
-        icon: 'bi-clipboard2-data',
+        title: 'Receive Stock',
+        subtitle: 'Incoming transfers and screen & battery count',
+        icon: 'bi-box-seam',
         url: './daily-report.html?embed=pos'
       },
       'staff-documents': {
@@ -12372,6 +12372,7 @@
       renderStoreSelectOptions();
       updateStoreBadge();
       renderLiveTargetDashboard();
+      syncReceivingPage();
       if (state.selectedStaffName) {
         loadRepairTickets().then(() => {
           if (state.activeView === 'repair') renderRepairWorkspace();
@@ -15587,6 +15588,21 @@
       setActiveView('transfers');
     }
 
+    // Receive Stock (daily-report.html) always works on the store this till is in.
+    window.techm8PosContext = () => ({
+      store: state.selectedStaffName ? repairTicketStoreCode() : '',
+      staff: state.selectedStaffName || ''
+    });
+
+    function syncReceivingPage() {
+      if (!String(els.internalToolFrame.dataset.tool || '').startsWith('daily-report')) return;
+      try {
+        els.internalToolFrame.contentWindow.techm8ReceivingSync?.();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
     function openInternalTool(toolKey, query = '') {
       const tool = INTERNAL_TOOLS[toolKey];
       if (!tool || !leaveDailyClose()) return;
@@ -15605,6 +15621,7 @@
         els.internalToolFrame.src = tool.url + query;
       }
       setActiveView('internal-tool');
+      if (toolKey === 'daily-report') syncReceivingPage();
     }
 
     function closeInternalTool() {

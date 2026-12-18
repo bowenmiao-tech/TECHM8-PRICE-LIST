@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TECHM8 Daily Report</title>
+  <title>TECHM8 Receive Stock</title>
   <script src="./supabase-config.js"></script>
   <script src="./staff-auth.js?v=20260904.1"></script>
   <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
@@ -54,116 +54,6 @@
       box-shadow: 0 26px 60px rgba(14, 24, 32, 0.12);
     }
 
-    .hero {
-      padding: 28px;
-      background: linear-gradient(135deg, var(--tm-dark) 0%, var(--tm-dark-2) 100%);
-      color: #fff;
-    }
-
-    .hero-shell {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 18px 24px;
-    }
-
-    .hero-main {
-      min-width: 0;
-      flex: 1 1 520px;
-    }
-
-    .hero-side {
-      min-width: 320px;
-      flex: 0 1 540px;
-      display: grid;
-      gap: 12px;
-    }
-
-    .hero-title {
-      margin: 0;
-      font-size: clamp(28px, 4vw, 44px);
-      line-height: 1;
-      font-weight: 800;
-    }
-
-    .hero-text {
-      margin: 12px 0 0;
-      max-width: 820px;
-      color: rgba(255,255,255,0.82);
-      line-height: 1.7;
-      font-size: 14px;
-    }
-
-    .hero-badges {
-      margin-top: 18px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .hero-badge {
-      padding: 9px 12px;
-      border-radius: 999px;
-      background: rgba(255,255,255,0.10);
-      border: 1px solid rgba(255,255,255,0.10);
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: .04em;
-      text-transform: uppercase;
-    }
-
-    .hero-action-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    .hero-action-row .el-button {
-      background: rgba(255,255,255,0.08);
-      border-color: rgba(255,255,255,0.18);
-      color: #fff;
-    }
-
-    .hero-action-row .el-button:hover,
-    .hero-action-row .el-button:focus {
-      background: rgba(255,255,255,0.16);
-      border-color: rgba(255,255,255,0.28);
-      color: #fff;
-    }
-
-    .hero-meta-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .hero-meta-card {
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 18px;
-      padding: 12px 14px;
-      background: rgba(255,255,255,0.08);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
-    }
-
-    .hero-meta-label {
-      color: rgba(255,255,255,0.66);
-      font-size: 11px;
-      margin-bottom: 6px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .08em;
-    }
-
-    .hero-meta-value {
-      color: #fff;
-      font-size: 18px;
-      font-weight: 800;
-      line-height: 1.2;
-      letter-spacing: -.02em;
-    }
-
     .content {
       padding: 18px;
       display: grid;
@@ -206,19 +96,7 @@
       font-size: 12px;
     }
 
-    .setup-grid,
-    .meta-grid,
-    .summary-grid,
-    .two-col-grid {
-      display: grid;
-      gap: 10px;
-    }
-
-    .setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .meta-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .two-col-grid { grid-template-columns: 1.2fr .9fr; align-items: start; }
-
+    .meta-grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .meta-card,
     .summary-card {
       border: 1px solid var(--tm-border);
@@ -281,110 +159,6 @@
       box-shadow: 0 8px 20px rgba(18, 34, 44, 0.035);
     }
 
-    .grid-repair,
-    .grid-faulty,
-    .grid-device-sales,
-    .grid-device-buyback,
-    .grid-lcd,
-    .grid-expense,
-    .grid-missing,
-    .grid-timesheet {
-      display: grid;
-      gap: 10px;
-      align-items: end;
-    }
-
-    .grid-repair { grid-template-columns: 1.2fr 1.5fr .7fr .7fr .6fr auto; }
-    .repair-row-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-      color: #526471;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .repair-row-actions { display: flex; align-items: center; gap: 8px; }
-    .repair-row-warning { color: #c45a29; }
-    .repair-row-confirmed { border-color: #61b66e; background: #f7fff8; }
-    .grid-faulty { grid-template-columns: 1.2fr 1fr 1.4fr .7fr auto; }
-    .grid-device-sales { grid-template-columns: 1.2fr 1fr .8fr .7fr .7fr .6fr auto; }
-    .grid-device-buyback { grid-template-columns: 1.35fr .9fr .7fr .7fr .7fr .6fr auto; }
-    .grid-lcd { grid-template-columns: 1.1fr 1fr .9fr .45fr .6fr auto; }
-    .grid-expense { grid-template-columns: 1.4fr .7fr auto; }
-    .grid-missing { grid-template-columns: 1.2fr .8fr .55fr .9fr auto; }
-    .grid-timesheet { grid-template-columns: 1fr .7fr .7fr .55fr auto; }
-
-    .lcd-stock {
-      min-height: 40px;
-      display: flex;
-      align-items: center;
-      padding: 0 14px;
-      border-radius: 15px;
-      background: #f4f8fa;
-      border: 1px solid var(--tm-border);
-      font-size: 13px;
-      color: #31414a;
-      font-weight: 700;
-    }
-
-    .summary-table {
-      width: 100%;
-      border-collapse: collapse;
-      overflow: hidden;
-      border-radius: 20px;
-      border: 1px solid var(--tm-border);
-      box-shadow: 0 10px 22px rgba(18, 34, 44, 0.035);
-    }
-
-    .summary-table td {
-      padding: 10px 12px;
-      border-bottom: 1px solid #dfe7eb;
-      font-size: 14px;
-      vertical-align: top;
-    }
-
-    .summary-table tr:last-child td { border-bottom: 0; }
-    .summary-label-cell { font-weight: 800; }
-    .summary-input-row td { background: linear-gradient(180deg, #fff2c4 0%, #ffe49a 100%); }
-    .summary-total-row td { background: linear-gradient(180deg, #edf4ff 0%, #dce9ff 100%); font-weight: 800; }
-    .summary-sales-row td { background: linear-gradient(180deg, #e3f5d0 0%, #d1edba 100%); }
-    .summary-neutral-row td { background: #f8fafb; }
-    .summary-money {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      font-weight: 800;
-    }
-    .summary-sub-money {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      color: #29424a;
-      font-weight: 700;
-    }
-    .eod-input-panel {
-      display: grid;
-      gap: 10px;
-    }
-    .eod-input-card {
-      border: 1px solid var(--tm-border);
-      border-radius: 20px;
-      background: linear-gradient(180deg, #ffffff 0%, #f9fbfc 100%);
-      padding: 12px;
-      box-shadow: 0 8px 18px rgba(18, 34, 44, 0.03);
-    }
-    .eod-input-card .field-label {
-      margin-bottom: 10px;
-    }
-
-    .customer-track-grid {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 10px;
-    }
-
     .empty-note {
       padding: 16px;
       border-radius: 18px;
@@ -402,96 +176,6 @@
       color: #6d5b24;
       font-size: 13px;
       line-height: 1.6;
-    }
-
-    .report-stage,
-    .report-readonly-fieldset {
-      display: grid;
-      gap: 14px;
-      min-width: 0;
-    }
-
-    .report-readonly-fieldset {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-
-    .read-only-banner {
-      padding: 14px 16px;
-      border: 1px solid #b8d8cd;
-      border-radius: 18px;
-      background: linear-gradient(180deg, #f2fbf7 0%, #e6f5ef 100%);
-      color: #174c3e;
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1.6;
-    }
-
-    .read-only-label {
-      display: inline-flex;
-      align-items: center;
-      margin-left: 8px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: #e6f5ef;
-      color: #176a54;
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: .04em;
-    }
-    .success-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-      align-items: start;
-    }
-    .success-box {
-      border: 1px solid var(--tm-border);
-      border-radius: 22px;
-      background: linear-gradient(180deg, #ffffff 0%, #f9fbfc 100%);
-      padding: 18px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8);
-    }
-    .success-message {
-      margin-top: 18px;
-      padding: 18px 20px;
-      border-radius: 20px;
-      background: linear-gradient(180deg, #f7fbf8 0%, #eef7f1 100%);
-      border: 1px solid #d7e8dc;
-      color: #214437;
-      font-size: 15px;
-      line-height: 1.7;
-      text-align: center;
-      font-weight: 600;
-    }
-    .success-grid + .success-message {
-      display: none;
-    }
-    .success-close {
-      display: flex;
-      justify-content: center;
-      margin-top: 18px;
-    }
-
-    .draft-list {
-      display: grid;
-      gap: 12px;
-      margin-top: 12px;
-    }
-
-    .draft-item {
-      border: 1px solid var(--tm-border);
-      border-radius: 20px;
-      padding: 12px 14px;
-      background: linear-gradient(180deg, #ffffff 0%, #f9fbfc 100%);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      box-shadow: 0 10px 22px rgba(18, 34, 44, 0.035);
     }
 
     .draft-item-title {
@@ -675,25 +359,6 @@
       font-weight: 700;
       letter-spacing: .01em;
       padding: 9px 16px;
-    }
-
-    .report-topbar-actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-start;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .report-meta-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    .report-meta-grid .meta-card {
-      padding: 10px 12px;
     }
 
     .transfer-receipt-row {
@@ -898,36 +563,41 @@
       border-color: #efccc7;
     }
 
+    .page-title {
+      margin: 0;
+      padding: 20px 18px 0;
+      font-size: 26px;
+      font-weight: 800;
+    }
+
+    body.pos-embedded .page-title { display: none; }
+
+    .receive-bar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 12px 16px;
+      align-items: end;
+    }
+
+    .receive-store {
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
     @media (max-width: 1280px) {
-      .hero-meta-grid,
-      .meta-grid,
-      .report-meta-grid,
-      .summary-grid,
-      .customer-track-grid,
-      .two-col-grid,
-      .setup-grid,
-      .grid-repair,
-      .grid-faulty,
-      .grid-device-sales,
-      .grid-device-buyback,
-      .grid-lcd,
-      .grid-expense,
-      .grid-missing,
-      .grid-timesheet,
-      .success-grid {
-        grid-template-columns: 1fr;
-      }
+      .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 640px) {
+      .receive-bar { grid-template-columns: minmax(0, 1fr); }
       #app { padding: 12px; }
-      .hero, .content { padding: 14px; }
+      .content { padding: 14px; }
       .shell { border-radius: 18px; }
       .panel { padding: 12px; border-radius: 18px; }
       .section-banner { border-radius: 12px; font-size: 14px; }
-      .report-topbar-actions { width: 100%; }
-      .hero-action-row { justify-content: flex-start; }
-      .hero-side { min-width: 0; flex-basis: 100%; }
       .count-family-title {
         position: sticky;
         top: 0;
@@ -982,20 +652,6 @@
         width: 100%;
         margin-left: 0;
       }
-
-      /* Phones: trim the marketing hero so the work starts above the fold. */
-      .hero { padding: 16px 14px; }
-      .hero-title { font-size: 26px; }
-      .hero-text {
-        margin-top: 8px;
-        font-size: 13px;
-        line-height: 1.55;
-      }
-      .hero-badges { display: none; }
-      .hero-shell { gap: 12px; }
-      .hero-meta-grid { gap: 8px; }
-      .hero-meta-card { padding: 10px 12px; border-radius: 14px; }
-      .hero-meta-value { font-size: 16px; }
 
       /* 16px keeps iOS Safari from zooming in when a field is focused. */
       .el-input__inner,
@@ -1069,62 +725,13 @@
       border-radius: 0;
       box-shadow: none;
     }
-
-    body.pos-embedded .hero {
-      padding: 24px;
-    }
-
-    body.pos-embedded .hero-title {
-      font-size: clamp(28px, 3vw, 38px);
-    }
   </style>
 </head>
 <body>
   <script>if (new URLSearchParams(window.location.search).get('embed') === 'pos') document.body.classList.add('pos-embedded');</script>
   <div id="app" data-auth-protected>
     <div class="shell">
-      <div class="hero">
-        <div class="hero-shell">
-          <div class="hero-main">
-            <h1 class="hero-title">Daily Report</h1>
-            <p class="hero-text">
-              Select the store and staff member, complete the daily report sections, save a draft at any time, and submit
-              the final report when the day is finished. Screen and battery stock actions only reduce stock.
-            </p>
-            <div class="hero-badges">
-              <div class="hero-badge">Draft save</div>
-              <div class="hero-badge">Auto formulas</div>
-              <div class="hero-badge">Parts stock reduction</div>
-            </div>
-          </div>
-
-          <div class="hero-side" v-if="stage === 'report'">
-            <div class="hero-action-row">
-              <el-button plain icon="el-icon-back" @click="backToSetup">Change Store / Staff</el-button>
-              <el-button type="warning" plain icon="el-icon-document" @click="saveDraft" :loading="draftSaving" :disabled="reportReadOnly">Save Draft</el-button>
-            </div>
-            <div class="hero-meta-grid">
-              <div class="hero-meta-card">
-                <div class="hero-meta-label">Store</div>
-                <div class="hero-meta-value">{{ selectedStoreName }}</div>
-              </div>
-              <div class="hero-meta-card">
-                <div class="hero-meta-label">Staff</div>
-                <div class="hero-meta-value">{{ selectedStaffName }}</div>
-              </div>
-              <div class="hero-meta-card">
-                <div class="hero-meta-label">Report Date</div>
-                <div class="hero-meta-value">{{ formattedToday }}</div>
-              </div>
-              <div class="hero-meta-card">
-                <div class="hero-meta-label">Repair Sales</div>
-                <div class="hero-meta-value">{{ money(repairSalesTotal) }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
+      <h1 class="page-title">Receive Stock</h1>
       <div class="content">
         <el-alert
           v-if="loadError"
@@ -1133,626 +740,91 @@
           :title="loadError">
         </el-alert>
 
-        <div class="panel" v-if="stage === 'setup'">
-          <h2 class="panel-title">Select Store And Staff</h2>
-          <p class="panel-subtitle">
-            Choose the shop and staff name first. The page will then load today's report and any saved draft for the same store and staff.
-          </p>
-          <div class="setup-grid">
+        <div class="panel" v-if="stage === 'receive'">
+          <div class="receive-bar">
             <div>
-              <label class="field-label">Store</label>
-              <el-select v-model="selectedStoreCode" placeholder="Choose a store" filterable style="width:100%;">
-                <el-option
-                  v-for="store in stores"
-                  :key="store.store_code"
-                  :label="store.store_name"
-                  :value="store.store_code">
-                </el-option>
+              <span class="field-label">Store</span>
+              <div class="receive-store" v-if="inPos">{{ selectedStoreName || '-' }}</div>
+              <el-select v-else v-model="selectedStoreCode" placeholder="Choose a store" style="width:100%;">
+                <el-option v-for="store in stores" :key="store.store_code" :label="store.store_name" :value="store.store_code"></el-option>
               </el-select>
             </div>
             <div>
-              <label class="field-label">Staff Name</label>
+              <span class="field-label">Received By</span>
               <el-select v-model="selectedStaffName" placeholder="Choose your name" filterable style="width:100%;">
-                <el-option
-                  v-for="member in staffMembers"
-                  :key="member.display_name"
-                  :label="member.display_name"
-                  :value="member.display_name">
-                </el-option>
+                <el-option v-for="member in staffMembers" :key="member.display_name" :label="member.display_name" :value="member.display_name"></el-option>
               </el-select>
             </div>
-          </div>
-          <div class="toolbar">
-            <el-button type="primary" @click="enterReport" :loading="setupLoading">{{ reportEntryButtonLabel }}</el-button>
-            <el-button type="success" plain @click="enterInventoryCount" :loading="setupLoading">Screen & Battery Count</el-button>
-          </div>
-
-          <div class="panel" v-if="selectedStoreCode" style="margin-top:14px;">
-            <div class="section-head">
-              <div>
-                <h2 class="panel-title">
-                  Pending Warehouse Transfers
-                  <span class="transfer-count-pill" v-if="pendingTransfers.length">{{ pendingTransfers.length }} waiting</span>
-                </h2>
-                <div class="hint">Check the stock against the list, add a photo of what arrived, then confirm receipt. Store inventory is updated after confirmation.</div>
-              </div>
-              <div class="toolbar">
-                <el-button plain icon="el-icon-refresh" @click="loadPendingTransfers" :loading="transferLoading">Refresh Transfers</el-button>
-              </div>
-            </div>
-
-            <div class="line-stack" v-if="pendingTransfers.length">
-              <div class="line-card" v-for="transfer in pendingTransfers" :key="'pending-transfer-' + transfer.id">
-                <div class="transfer-card-head">
-                  <div>
-                    <div class="draft-item-title">{{ transfer.transfer_code || ('Transfer #' + transfer.id) }}</div>
-                    <div class="draft-item-meta">
-                      From {{ transferSourceLabel(transfer) }} &middot; {{ formatDateTime(transfer.created_at) }}
-                      <span v-if="transfer.notes"><br>{{ transfer.notes }}</span>
-                    </div>
-                  </div>
-                  <span class="transfer-count-pill">{{ transferUnitCount(transfer) }} units &middot; {{ (transfer.lines || []).length }} lines</span>
-                </div>
-
-                <div class="transfer-line-list">
-                  <div class="transfer-line" v-for="line in transfer.lines" :key="'pending-transfer-line-' + transfer.id + '-' + line.id">
-                    <div class="transfer-line-copy">
-                      <div class="transfer-line-name">{{ line.model_name }}</div>
-                      <div class="transfer-line-variant" v-if="line.variant_name">{{ line.variant_name }}</div>
-                    </div>
-                    <div class="transfer-line-qty">x{{ line.quantity }}</div>
-                  </div>
-                </div>
-
-                <div class="transfer-receipt-row">
-                  <label class="transfer-photo-picker" :class="{ 'is-set': !!transfer.receiptFile }">
-                    <input type="file" accept="image/*" @change="onTransferPhotoChange(transfer, $event)">
-                    <img class="transfer-photo-thumb" v-if="transfer.receiptPreview" :src="transfer.receiptPreview" alt="Receipt photo preview">
-                    <span class="transfer-photo-icon" v-else><i class="el-icon-camera-solid"></i></span>
-                    <span class="transfer-photo-copy">
-                      <span class="transfer-photo-title">{{ transfer.receiptFile ? 'Photo attached' : 'Add photo of received stock' }}</span>
-                      <span class="transfer-photo-hint">{{ transfer.receiptFile ? (transfer.receiptFile.name + ' - tap to replace') : 'Required before you can confirm' }}</span>
-                    </span>
-                  </label>
-                  <el-button
-                    class="transfer-confirm-button"
-                    type="primary"
-                    icon="el-icon-check"
-                    @click="confirmTransferReceived(transfer)"
-                    :loading="transferConfirmingId === transfer.id"
-                    :disabled="!selectedStaffName || !transfer.receiptFile">
-                    Confirm Received
-                  </el-button>
-                </div>
-                <div class="hint" style="margin:8px 0 0;" v-if="!selectedStaffName">Choose your staff name above before confirming.</div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No pending warehouse transfers for this store.</div>
-          </div>
-
-          <div class="draft-list" v-if="selectedStoreCode">
-            <div class="draft-note" v-if="submittedTodayForStore">
-              This store already has a submitted report for today. Any temporary draft for today has been cleared automatically.
-            </div>
-
-            <template v-else>
-              <div class="draft-note" v-if="storeDrafts.length">
-                Saved reports found for today under this store. You can continue editing your own report; reports created by another staff member open as read-only.
-              </div>
-              <div class="draft-item" v-for="draft in storeDrafts" :key="'store-draft-' + draft.id">
-                <div>
-                  <div class="draft-item-title">{{ draft.staff_name }}</div>
-                  <div class="draft-item-meta">
-                    {{ draft.store_name }} | {{ formatDateTime(draft.updated_at) }}
-                  </div>
-                </div>
-                <div class="toolbar" style="margin-top:0;">
-                  <span class="read-only-label" v-if="draft.read_only">Read only</span>
-                  <el-button plain @click="resumeDraftFromSetup(draft)">{{ draft.read_only ? 'View Saved Report' : 'Open Saved Report' }}</el-button>
-                </div>
-              </div>
-              <div class="empty-note" v-if="!storeDrafts.length">
-                No saved report has been found for this store today.
-              </div>
-            </template>
+            <el-button type="success" plain icon="el-icon-s-claim" @click="enterInventoryCount" :loading="countLoading" :disabled="!selectedStoreCode">Screen & Battery Count</el-button>
           </div>
         </div>
 
-        <template v-else-if="stage === 'report'">
-          <div class="report-stage">
-            <div class="read-only-banner" v-if="reportReadOnly">
-              Read-only report. You can view every saved detail, but only the staff member who created this draft or Bowen can change or submit it.
+        <div class="panel" v-if="stage === 'receive' && selectedStoreCode">
+          <div class="section-head">
+            <div>
+              <h2 class="panel-title">
+                Incoming Transfers
+                <span class="transfer-count-pill" v-if="pendingTransfers.length">{{ pendingTransfers.length }} waiting</span>
+              </h2>
+              <div class="hint">Check the stock against the list, add a photo of what arrived, then confirm. Store stock goes up after you confirm.</div>
             </div>
-
-            <fieldset class="report-readonly-fieldset" :disabled="reportReadOnly">
-          <div class="panel">
-            <div class="draft-note" v-if="draftLoadedAt">
-              Existing draft loaded. Last saved at {{ formatDateTime(draftLoadedAt) }}.
+            <div class="toolbar" v-if="!inPos">
+              <el-button plain icon="el-icon-refresh" @click="loadPendingTransfers()" :loading="transferLoading">Refresh</el-button>
             </div>
           </div>
+          <el-alert v-if="transferError" type="error" :closable="false" :title="transferError" style="margin-bottom:10px;"></el-alert>
 
-          <div class="panel">
-            <div class="section-banner">DAILY REPORTING</div>
-            <div class="section-head">
-              <div class="hint">Repair invoices with a payment taken today appear automatically, including deposits and inspections. Moving or finishing a repair card does not add a row. Check each row and click Confirm.</div>
-              <div class="toolbar" style="margin-top:0;">
-                <span v-if="repairSuggestionsLoading">Checking today's repair payments...</span>
-                <span v-else>{{ confirmedRepairCount }} / {{ activeRepairCount }} rows confirmed</span>
-                <el-button plain icon="el-icon-refresh" @click="refreshRepairSuggestions(true)" :loading="repairSuggestionsLoading">Refresh Repairs</el-button>
-                <el-button type="primary" plain icon="el-icon-plus" @click="addRepairLine">Add Repair Row</el-button>
+          <div class="line-stack" v-if="pendingTransfers.length">
+            <div class="line-card" v-for="transfer in pendingTransfers" :key="'pending-transfer-' + transfer.id">
+              <div class="transfer-card-head">
+                <div>
+                  <div class="draft-item-title">{{ transfer.transfer_code || ('Transfer #' + transfer.id) }}</div>
+                  <div class="draft-item-meta">
+                    From {{ transferSourceLabel(transfer) }} &middot; {{ formatDateTime(transfer.created_at) }}
+                    <span v-if="transfer.notes"><br>{{ transfer.notes }}</span>
+                  </div>
+                </div>
+                <span class="transfer-count-pill">{{ transferUnitCount(transfer) }} units &middot; {{ (transfer.lines || []).length }} lines</span>
               </div>
-            </div>
-            <div class="hint" v-if="dismissedRepairSources.length">
-              {{ dismissedRepairSources.length }} repair suggestion(s) removed from this report.
-              <el-button type="text" @click="restoreRemovedRepairs">Restore removed repairs</el-button>
-            </div>
-            <div class="line-stack" v-if="repairLines.length">
-              <div class="line-card" :class="{ 'repair-row-confirmed': line.confirmed }" v-for="(line, index) in repairLines" :key="line.source_key || 'manual-' + index">
-                <div class="repair-row-head">
-                  <span :class="{ 'repair-row-warning': line.source_missing }">
-                    {{ line.source_key ? ('Paid invoice #' + (line.invoice_number || '') + (line.ticket_code ? ' · repair card ' + line.ticket_code : '')) : 'Manual repair row' }}
-                    <template v-if="line.source_missing"> — payment changed; remove or refresh</template>
+
+              <div class="transfer-line-list">
+                <div class="transfer-line" v-for="line in transfer.lines" :key="'pending-transfer-line-' + transfer.id + '-' + line.id">
+                  <div class="transfer-line-copy">
+                    <div class="transfer-line-name">{{ line.model_name }}</div>
+                    <div class="transfer-line-variant" v-if="line.variant_name">{{ line.variant_name }}</div>
+                  </div>
+                  <div class="transfer-line-qty">x{{ line.quantity }}</div>
+                </div>
+              </div>
+
+              <div class="transfer-receipt-row">
+                <label class="transfer-photo-picker" :class="{ 'is-set': !!transfer.receiptFile }">
+                  <input type="file" accept="image/*" @change="onTransferPhotoChange(transfer, $event)">
+                  <img class="transfer-photo-thumb" v-if="transfer.receiptPreview" :src="transfer.receiptPreview" alt="Receipt photo preview">
+                  <span class="transfer-photo-icon" v-else><i class="el-icon-camera-solid"></i></span>
+                  <span class="transfer-photo-copy">
+                    <span class="transfer-photo-title">{{ transfer.receiptFile ? 'Photo attached' : 'Add photo of received stock' }}</span>
+                    <span class="transfer-photo-hint">{{ transfer.receiptFile ? (transfer.receiptFile.name + ' - tap to replace') : 'Required before you can confirm' }}</span>
                   </span>
-                  <div class="repair-row-actions">
-                    <el-tag v-if="line.confirmed" type="success" size="small">Confirmed</el-tag>
-                    <el-button v-else type="success" size="mini" @click="confirmRepairLine(line)">Confirm</el-button>
-                  </div>
-                </div>
-                <div class="grid-repair">
-                  <div>
-                    <label class="field-label">Model And Color</label>
-                    <el-input v-model="line.model_and_color" @input="line.confirmed = false" placeholder="e.g. Samsung S23 Black"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Problem And Parts Used</label>
-                    <el-input v-model="line.problem_and_parts_used" @input="line.confirmed = false" placeholder="e.g. LCD / Battery / Balance / Inspection"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Tech Name</label>
-                    <el-input v-model="line.tech_name" @input="line.confirmed = false" placeholder="Tech name"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Invoice Number</label>
-                    <el-input v-model="line.invoice_number" @input="line.confirmed = false" placeholder="POS number"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Amount (today's paid sales)</label>
-                    <el-input v-model="line.amount" @input="line.confirmed = false" placeholder="0.00"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeRepairLine(index)"></el-button>
-                  </div>
-                </div>
+                </label>
+                <el-button
+                  class="transfer-confirm-button"
+                  type="primary"
+                  icon="el-icon-check"
+                  @click="confirmTransferReceived(transfer)"
+                  :loading="transferConfirmingId === transfer.id"
+                  :disabled="!selectedStaffName || !transfer.receiptFile">
+                  Confirm Received
+                </el-button>
               </div>
-            </div>
-            <div class="empty-note" v-else>No repair rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">FAULTY & BROKEN LCDS</div>
-            <div class="section-head">
-              <div class="hint">This section records faulty / broken screens for the report itself. It does not replace the stock deduction section below.</div>
-              <el-button type="warning" plain icon="el-icon-plus" @click="addFaultyBrokenLine">Add Faulty Row</el-button>
-            </div>
-            <div class="line-stack" v-if="faultyBrokenLines.length">
-              <div class="line-card" v-for="(line, index) in faultyBrokenLines" :key="'faulty-' + index">
-                <div class="grid-faulty">
-                  <div>
-                    <label class="field-label">Model No / Color</label>
-                    <el-input v-model="line.model_no_color" placeholder="Model / color"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Faulty Part Name</label>
-                    <el-input v-model="line.faulty_part_name" placeholder="Part name"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Mention Issue</label>
-                    <el-input v-model="line.mention_issue" placeholder="Issue description"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Tech Name</label>
-                    <el-input v-model="line.tech_name" placeholder="Tech name"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeFaultyBrokenLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No faulty / broken LCD rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">DEVICE SALES INFO</div>
-            <div class="section-head">
-              <div class="hint">Record sold devices and the sale amount. Device sales total is calculated automatically.</div>
-              <el-button type="success" plain icon="el-icon-plus" @click="addDeviceSaleLine">Add Device Sale</el-button>
-            </div>
-            <div class="line-stack" v-if="deviceSalesLines.length">
-              <div class="line-card" v-for="(line, index) in deviceSalesLines" :key="'device-sale-' + index">
-                <div class="grid-device-sales">
-                  <div>
-                    <label class="field-label">Model No / Color / GB</label>
-                    <el-input v-model="line.model_color_gb" placeholder="Model / color / GB"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">IMEI No</label>
-                    <el-input v-model="line.imei_no" placeholder="IMEI"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">New Or Used</label>
-                    <el-select v-model="line.new_or_used" placeholder="Choose" style="width:100%;">
-                      <el-option label="New" value="New"></el-option>
-                      <el-option label="Used" value="Used"></el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Staff Name</label>
-                    <el-input v-model="line.staff_name" placeholder="Staff name"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Invoice Number</label>
-                    <el-input v-model="line.invoice_number" placeholder="POS number"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Amount</label>
-                    <el-input v-model="line.amount" placeholder="599.00"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeDeviceSaleLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No device sales rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">DEVICE BUY BACK INFO</div>
-            <div class="section-head">
-              <div class="hint">Record device buyback details for the day.</div>
-              <el-button type="success" plain icon="el-icon-plus" @click="addDeviceBuybackLine">Add Buy Back</el-button>
-            </div>
-            <div class="line-stack" v-if="deviceBuybackLines.length">
-              <div class="line-card" v-for="(line, index) in deviceBuybackLines" :key="'device-buyback-' + index">
-                <div class="grid-device-buyback">
-                  <div>
-                    <label class="field-label">Model / Color / GB / Condition</label>
-                    <el-input v-model="line.model_color_gb_condition" placeholder="Model / color / GB / condition"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">IMEI</label>
-                    <el-input v-model="line.imei" placeholder="IMEI"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Buy Back Form Done?</label>
-                    <el-select v-model="line.buy_back_form_done" placeholder="Choose" style="width:100%;">
-                      <el-option label="Yes" value="Yes"></el-option>
-                      <el-option label="No" value="No"></el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Staff Name</label>
-                    <el-input v-model="line.staff_name" placeholder="Staff name"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Phone Tracker Done?</label>
-                    <el-select v-model="line.phone_tracker_done" placeholder="Choose" style="width:100%;">
-                      <el-option label="Yes" value="Yes"></el-option>
-                      <el-option label="No" value="No"></el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Amount</label>
-                    <el-input v-model="line.amount" placeholder="250.00"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeDeviceBuybackLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No device buy back rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">END OF DAY REPORTING</div>
-            <div class="two-col-grid">
-              <div>
-                <table class="summary-table">
-                  <tr class="summary-input-row">
-                    <td class="summary-label-cell">Cash Received from Customers</td>
-                    <td class="summary-money">{{ money(endOfDay.cash_received) }}</td>
-                  </tr>
-                  <tr class="summary-input-row">
-                    <td class="summary-label-cell">EFTPOS Sales Net Amount</td>
-                    <td class="summary-money">{{ money(endOfDay.eftpos_sales) }}</td>
-                  </tr>
-                  <tr class="summary-input-row">
-                    <td class="summary-label-cell">Afterpay Sales (Enter data)</td>
-                    <td class="summary-money">{{ money(endOfDay.afterpay_sales) }}</td>
-                  </tr>
-                  <tr class="summary-total-row">
-                    <td class="summary-label-cell">Total Sales</td>
-                    <td class="summary-money">{{ money(endOfDayTotalSalesInput) }}</td>
-                  </tr>
-                  <tr class="summary-sales-row">
-                    <td class="summary-label-cell">Repair Sales</td>
-                    <td class="summary-sub-money">{{ money(repairSalesTotal) }}</td>
-                  </tr>
-                  <tr class="summary-sales-row">
-                    <td class="summary-label-cell">Accessories Sales</td>
-                    <td class="summary-sub-money">{{ money(accessoriesSalesTotal) }}</td>
-                  </tr>
-                  <tr class="summary-sales-row">
-                    <td class="summary-label-cell">Device Sales</td>
-                    <td class="summary-sub-money">{{ money(deviceSalesTotal) }}</td>
-                  </tr>
-                  <tr class="summary-total-row">
-                    <td class="summary-label-cell">Total Sales Check</td>
-                    <td class="summary-money">{{ money(endOfDayTotalBreakdown) }}</td>
-                  </tr>
-                  <tr class="summary-neutral-row">
-                    <td class="summary-label-cell">Expense</td>
-                    <td class="summary-sub-money">{{ money(expenseTotal) }}</td>
-                  </tr>
-                  <tr class="summary-sales-row">
-                    <td class="summary-label-cell">Cash To Be Banked</td>
-                    <td class="summary-money">{{ money(cashToBeBanked) }}</td>
-                  </tr>
-                </table>
-              </div>
-
-              <div class="eod-input-panel">
-                <div class="eod-input-card">
-                  <label class="field-label">CASH Received from Customers (Enter amount)</label>
-                  <el-input v-model="endOfDay.cash_received" placeholder="50.00"></el-input>
-                </div>
-                <div class="eod-input-card">
-                  <label class="field-label">EFTPOS SALES (Don't forget AmEx) Net Amount</label>
-                  <el-input v-model="endOfDay.eftpos_sales" placeholder="1212.95"></el-input>
-                </div>
-                <div class="eod-input-card">
-                  <label class="field-label">Afterpay Sales (Enter data)</label>
-                  <el-input v-model="endOfDay.afterpay_sales" placeholder="0.00"></el-input>
-                </div>
-              </div>
+              <div class="hint" style="margin:8px 0 0;" v-if="!selectedStaffName">Choose your staff name above before confirming.</div>
             </div>
           </div>
+          <div class="empty-note" v-else-if="transferLoading">Checking for incoming stock...</div>
+          <div class="empty-note" v-else-if="!transferError">Nothing to receive. New transfers appear here automatically.</div>
+        </div>
 
-          <div class="panel">
-            <div class="section-banner">TIME-SHEET</div>
-            <div class="section-head">
-              <div class="hint">Add one row per staff member if needed.</div>
-              <el-button plain icon="el-icon-plus" @click="addTimesheetLine">Add Timesheet Row</el-button>
-            </div>
-            <div class="line-stack" v-if="timesheetLines.length">
-              <div class="line-card" v-for="(line, index) in timesheetLines" :key="'timesheet-' + index">
-                <div class="grid-timesheet">
-                  <div>
-                    <label class="field-label">Name</label>
-                    <el-input v-model="line.name" placeholder="Name"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Start Time</label>
-                    <el-input v-model="line.start_time" placeholder="9"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">End Time</label>
-                    <el-input v-model="line.end_time" placeholder="18"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Break</label>
-                    <el-input v-model="line.break_time" placeholder="0.5"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeTimesheetLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No timesheet rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">CASH EXPENSES & REFUNDS & DEVICE BUYBACKS ETC</div>
-            <div class="section-head">
-              <div class="hint">Expense total is used for cash to be banked.</div>
-              <el-button plain icon="el-icon-plus" @click="addExpenseLine">Add Expense</el-button>
-            </div>
-            <div class="line-stack" v-if="cashExpenseLines.length">
-              <div class="line-card" v-for="(line, index) in cashExpenseLines" :key="'expense-' + index">
-                <div class="grid-expense">
-                  <div>
-                    <label class="field-label">Expense</label>
-                    <el-input v-model="line.expense" placeholder="Expense description"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Amount</label>
-                    <el-input v-model="line.amount" placeholder="20.00"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeExpenseLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No expense rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">CUSTOMER TRACKING</div>
-            <div class="customer-track-grid">
-              <div>
-                <label class="field-label">Pay</label>
-                <el-input-number v-model="customerTracking.pay" :min="0" :step="1" controls-position="right" style="width:100%;"></el-input-number>
-              </div>
-              <div>
-                <label class="field-label">Miss</label>
-                <el-input-number v-model="customerTracking.miss" :min="0" :step="1" controls-position="right" style="width:100%;"></el-input-number>
-              </div>
-              <div>
-                <label class="field-label">Pick Up</label>
-                <el-input-number v-model="customerTracking.pick_up" :min="0" :step="1" controls-position="right" style="width:100%;"></el-input-number>
-              </div>
-              <div>
-                <label class="field-label">Question</label>
-                <el-input-number v-model="customerTracking.question" :min="0" :step="1" controls-position="right" style="width:100%;"></el-input-number>
-              </div>
-              <div>
-                <label class="field-label">Warranty</label>
-                <el-input-number v-model="customerTracking.warranty" :min="0" :step="1" controls-position="right" style="width:100%;"></el-input-number>
-              </div>
-              <div>
-                <label class="field-label">Total</label>
-                <div class="lcd-stock">{{ customerTrackingTotal }}</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">MISSING SALES</div>
-            <div class="section-head">
-              <div class="hint">Missing sales total is calculated automatically.</div>
-              <el-button plain icon="el-icon-plus" @click="addMissingSaleLine">Add Missing Sale</el-button>
-            </div>
-            <div class="line-stack" v-if="missingSalesLines.length">
-              <div class="line-card" v-for="(line, index) in missingSalesLines" :key="'missing-' + index">
-                <div class="grid-missing">
-                  <div>
-                    <label class="field-label">Product Name / Service</label>
-                    <el-input v-model="line.product_name_service" placeholder="Product or service"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Name (Staff)</label>
-                    <el-input v-model="line.staff_name" placeholder="Staff name"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Price</label>
-                    <el-input v-model="line.price" placeholder="49.00"></el-input>
-                  </div>
-                  <div>
-                    <label class="field-label">Comments</label>
-                    <el-input v-model="line.comments" placeholder="Comments"></el-input>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeMissingSaleLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No missing sales rows yet.</div>
-            <div class="toolbar">
-              <div class="summary-card" style="min-width:240px;">
-                <div class="summary-label">Missing Sales Total</div>
-                <div class="summary-value">{{ money(missingSalesTotal) }}</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="section-banner">PARTS STOCK REDUCTION</div>
-            <div class="section-head">
-              <div class="hint">Choose the screen or battery item and action. Battery is one row per model and does not use colour.</div>
-              <div class="toolbar">
-                <el-button plain icon="el-icon-refresh" @click="refreshInventory(true)" :loading="stockRefreshing">Refresh Stock</el-button>
-                <el-button type="warning" plain icon="el-icon-plus" @click="addLcdLine">Add Parts Row</el-button>
-              </div>
-            </div>
-            <div class="line-stack" v-if="lcdLines.length">
-              <div class="line-card" v-for="(line, index) in lcdLines" :key="'lcd-' + index">
-                <div class="grid-lcd">
-                  <div>
-                    <label class="field-label">Model</label>
-                    <el-select v-model="line.model_name" filterable placeholder="Choose model" style="width:100%;" @change="onLcdModelChange(line)">
-                      <el-option
-                        v-for="model in lcdModelOptions"
-                        :key="model"
-                        :label="model"
-                        :value="model">
-                      </el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Part / Type</label>
-                    <el-select v-model="line.variant_name" filterable placeholder="Choose part / type" style="width:100%;" :disabled="!line.model_name">
-                      <el-option
-                        v-for="variant in lcdVariantOptions(line.model_name)"
-                        :key="line.model_name + '-' + variant"
-                        :label="variant"
-                        :value="variant">
-                      </el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Action</label>
-                    <el-select v-model="line.action_type" placeholder="Choose action" style="width:100%;">
-                      <el-option label="Sold" value="sold"></el-option>
-                      <el-option label="Send To Other" value="send_to_other"></el-option>
-                      <el-option label="Faulty" value="faulty"></el-option>
-                      <el-option label="Broken" value="broken"></el-option>
-                    </el-select>
-                  </div>
-                  <div>
-                    <label class="field-label">Qty</label>
-                    <el-input-number v-model="line.quantity" :min="1" :step="1" controls-position="right" style="width:100%;"></el-input-number>
-                  </div>
-                  <div>
-                    <label class="field-label">Available</label>
-                    <div class="lcd-stock">{{ lcdAvailableLabel(line) }}</div>
-                  </div>
-                  <div>
-                    <el-button type="danger" plain icon="el-icon-delete" @click="removeLcdLine(index)"></el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="empty-note" v-else>No parts deduction rows yet.</div>
-          </div>
-
-          <div class="panel">
-            <h2 class="panel-title">Manager Notes</h2>
-            <p class="panel-subtitle">Optional notes for the end-of-day review.</p>
-            <el-input
-              type="textarea"
-              :rows="4"
-              v-model="notes"
-              placeholder="Add anything the manager should check for this report.">
-            </el-input>
-
-            <div class="summary-grid" style="margin-top:14px;">
-              <div class="summary-card">
-                <div class="summary-label">Repair Sales</div>
-                <div class="summary-value">{{ money(repairSalesTotal) }}</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Device Sales</div>
-                <div class="summary-value">{{ money(deviceSalesTotal) }}</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Accessories Sales</div>
-                <div class="summary-value">{{ money(accessoriesSalesTotal) }}</div>
-              </div>
-              <div class="summary-card">
-                <div class="summary-label">Cash To Be Banked</div>
-                <div class="summary-value">{{ money(cashToBeBanked) }}</div>
-              </div>
-            </div>
-
-            <div class="footer-actions" style="margin-top:16px;">
-              <div class="hint">Drafts are deleted automatically after final submission.</div>
-              <div class="toolbar">
-                <el-button type="warning" plain @click="saveDraft" :loading="draftSaving">Save Draft</el-button>
-                <el-button plain @click="resetForm">Reset Form</el-button>
-                <el-button type="primary" @click="submitReport" :loading="submitting">Submit Daily Report</el-button>
-              </div>
-            </div>
-          </div>
-            </fieldset>
-          </div>
-        </template>
-
-        <template v-else-if="stage === 'count'">
+        <template v-if="stage === 'count'">
           <div class="panel">
             <div class="section-head">
               <div>
@@ -1760,7 +832,7 @@
                 <div class="hint">Count every active screen and battery row for this store. Battery is counted by model only. The result stays pending until manager approval.</div>
               </div>
               <div class="toolbar">
-                <el-button plain icon="el-icon-back" @click="backToSetup">Change Store / Staff</el-button>
+                <el-button plain icon="el-icon-back" @click="backToReceiving">Back to receiving</el-button>
               </div>
             </div>
 
@@ -1840,64 +912,6 @@
             </div>
           </div>
         </template>
-
-        <template v-else-if="stage === 'report-success'">
-          <div class="panel">
-            <div class="section-head">
-              <div>
-                <h2 class="panel-title">Daily Report Submitted</h2>
-                <div class="hint">
-                  {{ formattedToday }} | {{ selectedStoreName }} | {{ selectedStaffName }}
-                  <span v-if="submissionSuccess.report_code">| {{ submissionSuccess.report_code }}</span>
-                  <span v-if="submissionSuccess.submitted_at">| Submitted {{ formatDateTime(submissionSuccess.submitted_at) }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="success-grid" style="margin-top:16px;">
-              <div class="success-box">
-                <h3 class="panel-title" style="font-size:18px;">Repair Lines</h3>
-                <table class="summary-table" v-if="submissionSuccess.repair_lines && submissionSuccess.repair_lines.length">
-                  <tr>
-                    <th style="text-align:left;">Model</th>
-                    <th style="text-align:left;">Problem / Parts</th>
-                    <th style="text-align:left;">Tech</th>
-                    <th style="text-align:left;">Invoice</th>
-                    <th style="text-align:right;">Amount</th>
-                  </tr>
-                  <tr v-for="(line, index) in submissionSuccess.repair_lines" :key="'success-repair-' + index">
-                    <td>{{ line.model_and_color }}</td>
-                    <td>{{ line.problem_and_parts_used }}</td>
-                    <td>{{ line.tech_name }}</td>
-                    <td>{{ line.invoice_number || '-' }}</td>
-                    <td style="text-align:right;">{{ money(line.amount) }}</td>
-                  </tr>
-                </table>
-                <div class="empty-note" v-else>No repair rows in this report.</div>
-              </div>
-
-              <div class="success-box">
-                <h3 class="panel-title" style="font-size:18px;">End Of Day Reporting</h3>
-                <table class="summary-table">
-                  <tr><td class="summary-label-cell">Cash Received</td><td class="summary-money">{{ money(submissionSuccess.end_of_day.cash_received) }}</td></tr>
-                  <tr><td class="summary-label-cell">EFTPOS Net</td><td class="summary-money">{{ money(submissionSuccess.end_of_day.eftpos_sales) }}</td></tr>
-                  <tr><td class="summary-label-cell">Afterpay</td><td class="summary-money">{{ money(submissionSuccess.end_of_day.afterpay_sales) }}</td></tr>
-                  <tr><td class="summary-label-cell">Total Sales Input</td><td class="summary-money">{{ money(submissionSuccess.end_of_day.total_sales_input) }}</td></tr>
-                  <tr><td class="summary-label-cell">Accessories Sales</td><td class="summary-money">{{ money(submissionSuccess.end_of_day.accessories_sales) }}</td></tr>
-                  <tr><td class="summary-label-cell">Cash To Bank</td><td class="summary-money">{{ money(submissionSuccess.end_of_day.cash_to_be_banked) }}</td></tr>
-                </table>
-              </div>
-            </div>
-
-            <div class="success-message">辛苦你今天的工作啦，下班快乐。</div>
-
-            <div class="success-message">{{ submissionSuccess.encouragement_message }}</div>
-
-            <div class="success-close">
-              <el-button type="primary" @click="closeSubmissionSuccess">Close</el-button>
-            </div>
-          </div>
-        </template>
       </div>
     </div>
   </div>
@@ -1905,45 +919,35 @@
   <script>
     const SUPABASE = window.TECHM8_SUPABASE || null;
     const INVENTORY_CHANGE_KEY = 'techm8-lcd-inventory-changed';
+    const IN_POS = new URLSearchParams(window.location.search).get('embed') === 'pos';
+
+    // The store and staff member currently selected on the till this page sits in.
+    function posContext() {
+      try {
+        return (IN_POS && window.parent !== window && window.parent.techm8PosContext && window.parent.techm8PosContext()) || {};
+      } catch (error) {
+        return {};
+      }
+    }
 
     window.Techm8StaffAuth.init({
       rootSelector: '[data-auth-protected]',
-      title: 'Daily Report Access',
-      subtitle: 'Enter the staff password to open the daily report page.'
+      title: 'Receive Stock Access',
+      subtitle: 'Enter the staff password to receive stock.'
     }).then(() => {
       new Vue({
         el: '#app',
         data() {
           return {
-            stage: 'setup',
-            setupLoading: false,
-            stockRefreshing: false,
-            submitting: false,
-            draftSaving: false,
-            reportReadOnly: false,
+            stage: 'receive',
+            inPos: IN_POS,
+            countLoading: false,
             loadError: '',
             stores: [],
             staffMembers: [],
-            lcdItems: [],
             selectedStoreCode: '',
             selectedStaffName: '',
-            draftLoadedAt: '',
-            storeDrafts: [],
-            submittedTodayForStore: false,
-            submissionSuccess: {
-              report_code: '',
-              submitted_at: '',
-              encouragement_message: 'Thanks for your work today. Have a good evening.',
-              repair_lines: [],
-              end_of_day: {
-                cash_received: 0,
-                eftpos_sales: 0,
-                afterpay_sales: 0,
-                total_sales_input: 0,
-                accessories_sales: 0,
-                cash_to_be_banked: 0
-              }
-            },
+            posStaffName: '',
             inventoryCountLines: [],
             inventoryCountNotes: '',
             inventoryCountWeekStart: '',
@@ -1951,89 +955,17 @@
             inventoryCountSubmitting: false,
             pendingTransfers: [],
             transferLoading: false,
-            transferConfirmingId: null,
-            repairLines: [],
-            dismissedRepairSources: [],
-            repairSuggestionsLoading: false,
-            faultyBrokenLines: [],
-            deviceSalesLines: [],
-            deviceBuybackLines: [],
-            lcdLines: [],
-            cashExpenseLines: [],
-            missingSalesLines: [],
-            timesheetLines: [],
-            notes: '',
-            endOfDay: {
-              cash_received: '',
-              eftpos_sales: '',
-              afterpay_sales: ''
-            },
-            customerTracking: {
-              pay: 0,
-              miss: 0,
-              pick_up: 0,
-              question: 0,
-              warranty: 0
-            }
+            transferError: '',
+            transferConfirmingId: null
           };
         },
         computed: {
           todayIso() {
             return new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
           },
-          formattedToday() {
-            return new Date(this.todayIso + 'T00:00:00').toLocaleDateString('en-AU', {
-              weekday: 'long',
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric'
-            });
-          },
           selectedStoreName() {
             const match = this.stores.find(store => store.store_code === this.selectedStoreCode);
             return match ? match.store_name : '';
-          },
-          lcdModelOptions() {
-            return Array.from(new Set(this.lcdItems.map(item => item.model_name))).sort((a, b) =>
-              this.compareLcdModels(a, b)
-            );
-          },
-          repairSalesTotal() {
-            return this.repairLines.reduce((sum, line) => sum + this.moneyValue(line.amount), 0);
-          },
-          activeRepairCount() {
-            return this.repairLines.filter(line => this.repairLineHasContent(line)).length;
-          },
-          confirmedRepairCount() {
-            return this.repairLines.filter(line => this.repairLineHasContent(line) && line.confirmed).length;
-          },
-          deviceSalesTotal() {
-            return this.deviceSalesLines.reduce((sum, line) => sum + this.moneyValue(line.amount), 0);
-          },
-          expenseTotal() {
-            return this.cashExpenseLines.reduce((sum, line) => sum + this.moneyValue(line.amount), 0);
-          },
-          missingSalesTotal() {
-            return this.missingSalesLines.reduce((sum, line) => sum + this.moneyValue(line.price), 0);
-          },
-          endOfDayTotalSalesInput() {
-            return this.moneyValue(this.endOfDay.cash_received) + this.moneyValue(this.endOfDay.eftpos_sales) + this.moneyValue(this.endOfDay.afterpay_sales);
-          },
-          accessoriesSalesTotal() {
-            return this.endOfDayTotalSalesInput - this.repairSalesTotal - this.deviceSalesTotal;
-          },
-          endOfDayTotalBreakdown() {
-            return this.repairSalesTotal + this.deviceSalesTotal + this.accessoriesSalesTotal;
-          },
-          cashToBeBanked() {
-            return this.moneyValue(this.endOfDay.cash_received) - this.expenseTotal;
-          },
-          customerTrackingTotal() {
-            return Number(this.customerTracking.pay || 0)
-              + Number(this.customerTracking.miss || 0)
-              + Number(this.customerTracking.pick_up || 0)
-              + Number(this.customerTracking.question || 0)
-              + Number(this.customerTracking.warranty || 0);
           },
           inventoryCountWeekLabel() {
             if (!this.inventoryCountWeekStart) return '-';
@@ -2046,203 +978,72 @@
           inventoryCountAlreadySubmitted() {
             return Boolean(this.inventoryCountExistingSubmission && ['pending', 'approved'].includes(this.inventoryCountExistingSubmission.status));
           },
-          selectedDraftForStaff() {
-            if (!this.selectedStaffName) return null;
-            return this.storeDrafts.find(draft =>
-              String(draft.staff_name || '').trim().toLowerCase() === String(this.selectedStaffName || '').trim().toLowerCase()
-            ) || null;
-          },
-          reportEntryButtonLabel() {
-            return this.selectedDraftForStaff ? 'Continue Report' : 'Start Report';
-          },
           inventoryCountSections() {
             return this.groupInventoryCountLines(this.inventoryCountLines);
           }
         },
         watch: {
-          selectedStoreCode(newValue) {
-            this.selectedStaffName = '';
-            this.storeDrafts = [];
-            this.submittedTodayForStore = false;
+          selectedStoreCode(storeCode) {
+            this.stage = 'receive';
             this.inventoryCountLines = [];
             this.inventoryCountNotes = '';
             this.inventoryCountWeekStart = '';
             this.inventoryCountExistingSubmission = null;
+            this.pendingTransfers.forEach(this.clearTransferPhoto);
             this.pendingTransfers = [];
-            if (newValue) {
-              this.loadStoreDrafts(newValue);
+            this.transferError = '';
+            if (storeCode) {
+              this.loadSetup(storeCode);
               this.loadPendingTransfers();
             }
           }
         },
-        mounted() {
-          this.loadSetup().then(() => {
-            const params = new URLSearchParams(window.location.search);
-            const storeCode = params.get('tracker_store');
-            const staffName = window.Techm8StaffAuth.getProfile?.()?.staff_name;
-            if (params.get('embed') !== 'pos' || !storeCode || !staffName ||
-                !this.stores.some(store => store.store_code === storeCode) ||
-                !this.staffMembers.some(member => member.display_name === staffName)) return;
+        async mounted() {
+          const params = new URLSearchParams(window.location.search);
+          const storeCode = posContext().store || params.get('tracker_store') || '';
+          if (storeCode) {
             this.selectedStoreCode = storeCode;
-            this.$nextTick(() => {
-              this.selectedStaffName = staffName;
-              this.enterInventoryCount();
-            });
-          });
-          this._inventoryRefreshTimer = window.setInterval(() => {
-            if (this.stage === 'report' && !document.hidden && !this.submitting) {
-              this.refreshInventory(false);
-              if (Date.now() - (this._lastRepairSuggestionsRefreshAt || 0) > 60000) this.refreshRepairSuggestions(false);
-            }
-          }, 30000);
-          this._onInventoryResume = () => {
-            if (this.stage === 'report' && !document.hidden && !this.submitting) {
-              this.refreshInventory(false);
-              this.refreshRepairSuggestions(false);
-            }
-          };
-          this._onInventoryStorage = event => {
-            if (event.key !== INVENTORY_CHANGE_KEY || !event.newValue || this.stage !== 'report') return;
-            try {
-              const change = JSON.parse(event.newValue);
-              if (change.store_code === this.selectedStoreCode) this.refreshInventory(false);
-            } catch (error) {
-              console.error(error);
-            }
-          };
-          window.addEventListener('focus', this._onInventoryResume);
-          document.addEventListener('visibilitychange', this._onInventoryResume);
-          window.addEventListener('storage', this._onInventoryStorage);
+            await this.$nextTick();
+            await this._setupPromise;
+            if (params.has('tracker_store') && this.selectedStoreCode === storeCode && this.selectedStaffName) this.enterInventoryCount();
+          } else if (IN_POS) {
+            this.loadError = 'Choose the store and staff member in POS first.';
+          } else {
+            await this.loadSetup('');
+            const home = (window.Techm8StaffAuth.getProfile?.() || {}).default_store_code;
+            const own = this.stores.find(store => store.store_code === home) || (this.stores.length === 1 ? this.stores[0] : null);
+            if (own && !this.selectedStoreCode) this.selectedStoreCode = own.store_code;
+          }
+
+          // POS calls this when the page is reopened or the till changes store or staff.
+          window.techm8ReceivingSync = () => this.syncWithPos();
+          this._refreshTimer = window.setInterval(() => this.refreshIfVisible(), 60000);
+          this._onResume = () => this.refreshIfVisible();
+          window.addEventListener('focus', this._onResume);
+          document.addEventListener('visibilitychange', this._onResume);
         },
         beforeDestroy() {
-          window.clearInterval(this._inventoryRefreshTimer);
-          window.removeEventListener('focus', this._onInventoryResume);
-          document.removeEventListener('visibilitychange', this._onInventoryResume);
-          window.removeEventListener('storage', this._onInventoryStorage);
+          window.clearInterval(this._refreshTimer);
+          window.removeEventListener('focus', this._onResume);
+          document.removeEventListener('visibilitychange', this._onResume);
+          delete window.techm8ReceivingSync;
         },
         methods: {
-          makeRepairLine() {
-            return { model_and_color: '', problem_and_parts_used: '', tech_name: this.selectedStaffName || '', invoice_number: '', amount: '', confirmed: false, source_key: '', source_signature: '', source_missing: false, ticket_code: '' };
-          },
-          repairLineHasContent(line) {
-            return this.hasText([line.model_and_color, line.problem_and_parts_used, line.invoice_number, line.amount]);
-          },
-          confirmRepairLine(line) {
-            if (line.source_missing) return this.$message.error('This repair is no longer marked complete. Refresh or remove this row.');
-            if (!String(line.model_and_color || '').trim() || !String(line.problem_and_parts_used || '').trim()) {
-              return this.$message.error('Check the model and problem / parts before confirming.');
+          syncWithPos() {
+            const context = posContext();
+            if (!context.store) return;
+            this.loadError = '';
+            if (context.store !== this.selectedStoreCode) {
+              this.selectedStoreCode = context.store;
+              return;
             }
-            line.confirmed = true;
+            if (context.staff !== this.posStaffName) this.loadSetup(context.store);
+            this.refreshIfVisible();
           },
-          async refreshRepairSuggestions(showError) {
-            const storeCode = this.selectedStoreCode;
-            const reportDate = this.todayIso;
-            if (!storeCode || this.stage !== 'report' || this.reportReadOnly) return true;
-            if (this._repairSuggestionsPromise) return this._repairSuggestionsPromise;
-            this.repairSuggestionsLoading = true;
-            this._repairSuggestionsPromise = (async () => {
-              try {
-                const result = await window.Techm8StaffAuth.callRpc('get_daily_report_repair_suggestions', {
-                  session_token: window.Techm8StaffAuth.getToken(),
-                  target_store_code: storeCode,
-                  target_date: reportDate
-                });
-                if (!result || !Array.isArray(result.repair_lines)) throw new Error('Could not load today\'s repair payments.');
-                if (this.selectedStoreCode !== storeCode || this.stage !== 'report' || this.todayIso !== reportDate) return false;
-                const bySource = new Map(result.repair_lines.map(item => [item.source_key, item]));
-                this.dismissedRepairSources = this.dismissedRepairSources.filter(item =>
-                  bySource.get(item.source_key)?.source_signature === item.source_signature
-                );
-                const dismissed = new Set(this.dismissedRepairSources.map(item => item.source_key));
-                const existingSources = new Set();
-                this.repairLines = this.repairLines.filter(line => {
-                  if (!line.source_key) return true;
-                  const suggestion = bySource.get(line.source_key);
-                  if (!suggestion) {
-                    const replacement = result.repair_lines.find(item =>
-                      !existingSources.has(item.source_key) && !dismissed.has(item.source_key)
-                      && String(line.invoice_number || '').trim() === String(item.invoice_number || '').trim()
-                      && (!line.ticket_code || !item.ticket_code || line.ticket_code === item.ticket_code)
-                      && this.moneyValue(line.amount) > 0
-                      && this.moneyValue(line.amount) === this.moneyValue(item.amount)
-                    );
-                    if (replacement) {
-                      Object.assign(line, {
-                        source_key: replacement.source_key,
-                        source_signature: replacement.source_signature,
-                        ticket_code: replacement.ticket_code,
-                        source_missing: false
-                      });
-                      existingSources.add(replacement.source_key);
-                      return true;
-                    }
-                    return false;
-                  }
-                  existingSources.add(line.source_key);
-                  line.source_missing = false;
-                  if (line.source_signature !== suggestion.source_signature) {
-                    Object.assign(line, suggestion, { confirmed: false, source_missing: false });
-                  }
-                  return true;
-                });
-                const newLines = result.repair_lines
-                  .filter(item => !existingSources.has(item.source_key) && !dismissed.has(item.source_key))
-                  .filter(item => {
-                    const matchingManual = this.repairLines.find(line =>
-                      !line.source_key && this.repairLineHasContent(line)
-                      && String(line.invoice_number || '').trim() === String(item.invoice_number || '').trim()
-                      && this.moneyValue(line.amount) === this.moneyValue(item.amount)
-                    );
-                    if (!matchingManual) return true;
-                    Object.assign(matchingManual, {
-                      source_key: item.source_key,
-                      source_signature: item.source_signature,
-                      ticket_code: item.ticket_code,
-                      source_missing: false
-                    });
-                    return false;
-                  })
-                  .map(item => Object.assign(this.makeRepairLine(), item, { confirmed: false }));
-                if (newLines.length) {
-                  if (this.repairLines.length === 1 && !this.repairLines[0].source_key && !this.repairLineHasContent(this.repairLines[0])) {
-                    this.repairLines = [];
-                  }
-                  this.repairLines.push(...newLines);
-                }
-                if (!this.repairLines.length) this.addRepairLine();
-                this._lastRepairSuggestionsRefreshAt = Date.now();
-                return true;
-              } catch (error) {
-                console.error(error);
-                if (showError) this.$message.error(error.message || 'Could not load today\'s repair payments.');
-                return false;
-              } finally {
-                this.repairSuggestionsLoading = false;
-                this._repairSuggestionsPromise = null;
-              }
-            })();
-            return this._repairSuggestionsPromise;
-          },
-          makeFaultyBrokenLine() {
-            return { model_no_color: '', faulty_part_name: '', mention_issue: '', tech_name: this.selectedStaffName || '' };
-          },
-          makeDeviceSaleLine() {
-            return { model_color_gb: '', imei_no: '', new_or_used: '', staff_name: this.selectedStaffName || '', invoice_number: '', amount: '' };
-          },
-          makeDeviceBuybackLine() {
-            return { model_color_gb_condition: '', imei: '', buy_back_form_done: '', staff_name: this.selectedStaffName || '', phone_tracker_done: '', amount: '' };
-          },
-          makeLcdLine() {
-            return { model_name: '', variant_name: '', action_type: '', quantity: 1 };
-          },
-          makeExpenseLine() {
-            return { expense: '', amount: '' };
-          },
-          makeMissingSaleLine() {
-            return { product_name_service: '', staff_name: this.selectedStaffName || '', price: '', comments: '' };
-          },
-          makeTimesheetLine() {
-            return { name: this.selectedStaffName || '', start_time: '', end_time: '', break_time: '' };
+          refreshIfVisible() {
+            // A hidden POS page gives its frame no width, so nothing is polled behind other pages.
+            if (document.hidden || !window.innerWidth || this.stage !== 'receive' || this.transferConfirmingId) return;
+            this.loadPendingTransfers({ silent: true });
           },
           makeInventoryCountLines(items) {
             return (Array.isArray(items) ? items : []).map(item => ({
@@ -2448,103 +1249,43 @@
               });
             });
           },
-          moneyValue(value) {
-            if (value === null || value === undefined || String(value).trim() === '') return 0;
-            const numeric = Number(String(value).trim().replace(/[^0-9.\-]/g, ''));
-            return Number.isFinite(numeric) ? numeric : 0;
+          loadSetup(storeCode) {
+            this._setupPromise = this.fetchSetup(storeCode);
+            return this._setupPromise;
           },
-          money(value) {
-            const number = Number(value || 0);
-            const prefix = number < 0 ? '-$' : '$';
-            return prefix + Math.abs(number).toFixed(2);
-          },
-          hasText(values) {
-            return values.some(value => String(value || '').trim() !== '');
-          },
-          async loadSetup(storeCode) {
-            this.setupLoading = true;
+          async fetchSetup(storeCode) {
             this.loadError = '';
+            const posStaff = posContext().staff || '';
             try {
               const result = await window.Techm8StaffAuth.callRpc('get_daily_report_setup', {
                 session_token: window.Techm8StaffAuth.getToken(),
                 target_store_code: storeCode || '__setup_only__'
               });
+              if (storeCode !== this.selectedStoreCode) return;
               this.stores = Array.isArray(result.stores) ? result.stores : [];
               this.staffMembers = Array.isArray(result.staff) ? result.staff : [];
-              this.lcdItems = Array.isArray(result.lcd_items) ? result.lcd_items.slice().sort((a, b) => this.compareLcdRows(a, b)) : [];
+              // Start with whoever is on the till; a name picked here stays until the till changes.
+              const names = this.staffMembers.map(member => member.display_name);
+              const changed = posStaff !== this.posStaffName;
+              this.posStaffName = posStaff;
+              if (changed || !names.includes(this.selectedStaffName)) {
+                const own = (window.Techm8StaffAuth.getProfile?.() || {}).staff_name;
+                this.selectedStaffName = [posStaff, own].find(name => name && names.includes(name))
+                  || (names.length === 1 ? names[0] : '');
+              }
             } catch (error) {
               console.error(error);
-              this.loadError = error.message || 'Could not load daily report setup.';
-            } finally {
-              this.setupLoading = false;
+              if (storeCode === this.selectedStoreCode) this.loadError = error.message || 'Could not load the store.';
             }
-          },
-          async refreshInventory(showError) {
-            const storeCode = this.selectedStoreCode;
-            if (!storeCode || this.stage !== 'report') return false;
-            if (!this._stockRefreshPromise) {
-              this.stockRefreshing = true;
-              this._stockRefreshPromise = (async () => {
-                try {
-                  const result = await window.Techm8StaffAuth.callRpc('get_daily_report_setup', {
-                    session_token: window.Techm8StaffAuth.getToken(),
-                    target_store_code: storeCode
-                  });
-                  if (!result || !Array.isArray(result.lcd_items)) throw new Error('Could not refresh stock.');
-                  if (this.selectedStoreCode !== storeCode || this.stage !== 'report') return false;
-                  this.lcdItems = result.lcd_items.slice().sort((a, b) => this.compareLcdRows(a, b));
-                  this.loadError = '';
-                  return true;
-                } catch (error) {
-                  console.error(error);
-                  this.loadError = error.message || 'Could not refresh stock.';
-                  return false;
-                } finally {
-                  this.stockRefreshing = false;
-                  this._stockRefreshPromise = null;
-                }
-              })();
-            }
-            const refreshed = await this._stockRefreshPromise;
-            if (!refreshed && showError) this.$message.error(this.loadError || 'Could not refresh stock.');
-            return refreshed;
-          },
-          async enterReport() {
-            if (!this.selectedStoreCode) return this.$message.error('Please choose a store.');
-            if (!this.selectedStaffName) return this.$message.error('Please choose your name.');
-
-            this.reportReadOnly = false;
-            if (this._reportStoreCode && this._reportStoreCode !== this.selectedStoreCode) this.resetForm();
-            this._reportStoreCode = this.selectedStoreCode;
-
-            await this.loadSetup(this.selectedStoreCode);
-            this.stage = 'report';
-            if (!this.repairLines.length) this.addRepairLine();
-            if (!this.timesheetLines.length) this.addTimesheetLine();
-            await this.loadDraft();
-            await this.refreshRepairSuggestions(true);
           },
           async enterInventoryCount() {
             if (!this.selectedStoreCode) return this.$message.error('Please choose a store.');
             if (!this.selectedStaffName) return this.$message.error('Please choose your name.');
-            await this.loadSetup(this.selectedStoreCode);
-            await this.loadInventoryCountForm();
-            this.stage = 'count';
-          },
-          async loadStoreDrafts(storeCode) {
-            try {
-              const result = await window.Techm8StaffAuth.callRpc('list_daily_report_drafts', {
-                session_token: window.Techm8StaffAuth.getToken(),
-                target_store_code: storeCode,
-                target_date: this.todayIso
-              });
-              this.storeDrafts = Array.isArray(result.drafts) ? result.drafts : [];
-              this.submittedTodayForStore = Boolean(result.submitted_today);
-            } catch (error) {
-              console.error(error);
-              this.storeDrafts = [];
-              this.submittedTodayForStore = false;
-            }
+            const storeCode = this.selectedStoreCode;
+            this.countLoading = true;
+            const loaded = await this.loadInventoryCountForm();
+            this.countLoading = false;
+            if (loaded && storeCode === this.selectedStoreCode) this.stage = 'count';
           },
           normalizePendingTransfer(raw) {
             return {
@@ -2556,30 +1297,40 @@
               notes: raw.notes || '',
               created_at: raw.created_at || '',
               lines: Array.isArray(raw.lines) ? raw.lines : [],
-              receiptFile: null
+              receiptFile: null,
+              receiptPreview: ''
             };
           },
-          async loadPendingTransfers() {
-            if (!this.selectedStoreCode) {
-              this.pendingTransfers = [];
-              return;
-            }
+          async loadPendingTransfers(options = {}) {
+            const storeCode = this.selectedStoreCode;
+            if (!storeCode) return;
             this.transferLoading = true;
             try {
               const result = await window.Techm8StaffAuth.callRpc('list_pending_inventory_transfers', {
                 session_token: window.Techm8StaffAuth.getToken(),
-                target_store_code: this.selectedStoreCode
+                target_store_code: storeCode
               });
-              this.pendingTransfers = Array.isArray(result.transfers)
-                ? result.transfers.map(this.normalizePendingTransfer)
-                : [];
+              if (storeCode !== this.selectedStoreCode) return;
+              // Keep photos already attached when the list refreshes by itself.
+              const current = new Map(this.pendingTransfers.map(transfer => [transfer.id, transfer]));
+              this.pendingTransfers = (Array.isArray(result.transfers) ? result.transfers : []).map(raw => {
+                const next = this.normalizePendingTransfer(raw);
+                const previous = current.get(next.id);
+                current.delete(next.id);
+                return previous ? { ...next, receiptFile: previous.receiptFile, receiptPreview: previous.receiptPreview } : next;
+              });
+              current.forEach(this.clearTransferPhoto);
+              this.transferError = '';
             } catch (error) {
               console.error(error);
-              this.pendingTransfers = [];
-              this.$message.error(error.message || 'Could not load pending warehouse transfers.');
+              if (storeCode !== this.selectedStoreCode || options.silent) return;
+              this.transferError = error.message || 'Could not load incoming transfers.';
             } finally {
-              this.transferLoading = false;
+              if (storeCode === this.selectedStoreCode) this.transferLoading = false;
             }
+          },
+          clearTransferPhoto(transfer) {
+            if (transfer.receiptPreview) URL.revokeObjectURL(transfer.receiptPreview);
           },
           onTransferPhotoChange(transfer, event) {
             const file = event && event.target && event.target.files ? event.target.files[0] : null;
@@ -2596,7 +1347,7 @@
             if (!sourceName || /brassall/i.test(sourceName)) return 'Warehouse';
             return sourceName;
           },
-          async uploadTransferReceiptPhoto(transfer) {
+          async uploadTransferReceiptPhoto(transfer, storeCode) {
             if (!transfer.receiptFile) {
               throw new Error('Please upload a receipt photo first.');
             }
@@ -2606,7 +1357,7 @@
 
             const safeName = String(transfer.receiptFile.name || 'receipt.jpg').replace(/[^a-z0-9.\-_]+/gi, '-');
             const path = [
-              this.selectedStoreCode,
+              storeCode,
               String(transfer.transfer_code || transfer.id).replace(/[^a-z0-9.\-_]+/gi, '-'),
               Date.now() + '-' + safeName
             ].join('/');
@@ -2639,6 +1390,8 @@
               return;
             }
 
+            const storeCode = this.selectedStoreCode;
+            const staffName = this.selectedStaffName;
             try {
               await this.$confirm(
                 `Add ${this.transferUnitCount(transfer)} units to ${this.selectedStoreName} stock? This cannot be undone.`,
@@ -2648,31 +1401,36 @@
             } catch (cancelled) {
               return;
             }
+            if (storeCode !== this.selectedStoreCode || staffName !== this.selectedStaffName) {
+              this.$message.error('The store or staff member changed. Please check and confirm again.');
+              return;
+            }
 
             this.transferConfirmingId = transfer.id;
             try {
-              const receiptUrl = await this.uploadTransferReceiptPhoto(transfer);
+              const receiptUrl = await this.uploadTransferReceiptPhoto(transfer, storeCode);
               const result = await window.Techm8StaffAuth.callRpc('confirm_inventory_transfer_received', {
                 session_token: window.Techm8StaffAuth.getToken(),
                 target_transfer_id: transfer.id,
-                target_store_code: this.selectedStoreCode,
-                staff_name: this.selectedStaffName,
+                target_store_code: storeCode,
+                staff_name: staffName,
                 target_receipt_photo_url: receiptUrl
               });
               if (!result || !result.ok) {
                 throw new Error((result && result.message) || 'Could not confirm transfer.');
               }
-              this.$message.success('Warehouse transfer received. Store inventory has been updated.');
+              this.$message.success('Transfer received. Store stock has been updated.');
               try {
                 window.localStorage.setItem(INVENTORY_CHANGE_KEY, JSON.stringify({
-                  store_code: this.selectedStoreCode,
+                  store_code: storeCode,
                   received_at: Date.now()
                 }));
               } catch (error) {
                 console.error(error);
               }
+              this.pendingTransfers = this.pendingTransfers.filter(item => item.id !== transfer.id);
+              this.clearTransferPhoto(transfer);
               await this.loadPendingTransfers();
-              await this.loadSetup(this.selectedStoreCode);
             } catch (error) {
               console.error(error);
               this.$message.error(error.message || 'Could not confirm transfer.');
@@ -2680,315 +1438,32 @@
               this.transferConfirmingId = null;
             }
           },
-          async resumeDraftFromSetup(draft) {
-            this.selectedStoreCode = this.stores.find(store => store.store_name === draft.store_name)?.store_code || this.selectedStoreCode;
-            this.selectedStaffName = draft.staff_name || '';
-            this._reportStoreCode = this.selectedStoreCode;
-            await this.loadSetup(this.selectedStoreCode);
-            this.stage = 'report';
-            this.reportReadOnly = Boolean(draft.read_only);
-            this.applyDraft(draft.payload || {});
-            this.draftLoadedAt = draft.updated_at || new Date().toISOString();
-            await this.refreshRepairSuggestions(true);
-          },
-          backToSetup() {
-            this.stage = 'setup';
-            this.reportReadOnly = false;
-            this.inventoryCountSubmitting = false;
+          backToReceiving() {
+            this.stage = 'receive';
+            this.refreshIfVisible();
           },
           async loadInventoryCountForm() {
+            const storeCode = this.selectedStoreCode;
             try {
               const result = await window.Techm8StaffAuth.callRpc('get_lcd_inventory_count_form', {
                 session_token: window.Techm8StaffAuth.getToken(),
-                target_store_code: this.selectedStoreCode
+                target_store_code: storeCode
               });
+              if (storeCode !== this.selectedStoreCode) return false;
               this.inventoryCountWeekStart = result.week_start || '';
               this.inventoryCountExistingSubmission = result.current_week_submission || null;
               this.inventoryCountLines = this.makeInventoryCountLines(result.items);
               this.inventoryCountNotes = '';
+              return true;
             } catch (error) {
               console.error(error);
               this.$message.error(error.message || 'Could not load weekly screen and battery count form.');
+              return false;
             }
           },
           resetInventoryCount() {
             this.inventoryCountLines = this.inventoryCountLines.map(line => ({ ...line, counted_qty: line.system_qty }));
             this.inventoryCountNotes = '';
-          },
-          addRepairLine() { this.repairLines.push(this.makeRepairLine()); },
-          removeRepairLine(index) {
-            const line = this.repairLines[index];
-            if (line && line.source_key && line.source_signature) {
-              this.dismissedRepairSources.push({
-                source_key: line.source_key,
-                source_signature: line.source_signature,
-                ticket_code: line.ticket_code || ''
-              });
-            }
-            this.repairLines.splice(index, 1);
-          },
-          async restoreRemovedRepairs() {
-            this.dismissedRepairSources = [];
-            await this.refreshRepairSuggestions(true);
-          },
-          addFaultyBrokenLine() { this.faultyBrokenLines.push(this.makeFaultyBrokenLine()); },
-          removeFaultyBrokenLine(index) { this.faultyBrokenLines.splice(index, 1); },
-          addDeviceSaleLine() { this.deviceSalesLines.push(this.makeDeviceSaleLine()); },
-          removeDeviceSaleLine(index) { this.deviceSalesLines.splice(index, 1); },
-          addDeviceBuybackLine() { this.deviceBuybackLines.push(this.makeDeviceBuybackLine()); },
-          removeDeviceBuybackLine(index) { this.deviceBuybackLines.splice(index, 1); },
-          addLcdLine() { this.lcdLines.push(this.makeLcdLine()); },
-          removeLcdLine(index) { this.lcdLines.splice(index, 1); },
-          addExpenseLine() { this.cashExpenseLines.push(this.makeExpenseLine()); },
-          removeExpenseLine(index) { this.cashExpenseLines.splice(index, 1); },
-          addMissingSaleLine() { this.missingSalesLines.push(this.makeMissingSaleLine()); },
-          removeMissingSaleLine(index) { this.missingSalesLines.splice(index, 1); },
-          addTimesheetLine() { this.timesheetLines.push(this.makeTimesheetLine()); },
-          removeTimesheetLine(index) { this.timesheetLines.splice(index, 1); },
-          resetForm() {
-            this.repairLines = [this.makeRepairLine()];
-            this.dismissedRepairSources = [];
-            this.faultyBrokenLines = [];
-            this.deviceSalesLines = [];
-            this.deviceBuybackLines = [];
-            this.lcdLines = [];
-            this.cashExpenseLines = [];
-            this.missingSalesLines = [];
-            this.timesheetLines = [this.makeTimesheetLine()];
-            this.notes = '';
-            this.endOfDay = { cash_received: '', eftpos_sales: '', afterpay_sales: '' };
-            this.customerTracking = { pay: 0, miss: 0, pick_up: 0, question: 0, warranty: 0 };
-            this.draftLoadedAt = '';
-          },
-          buildSubmissionSuccessState(payload, result) {
-            return {
-              report_code: result && result.report_code ? result.report_code : '',
-              submitted_at: result && result.submitted_at ? result.submitted_at : new Date().toISOString(),
-              encouragement_message: result && result.encouragement_message
-                ? result.encouragement_message
-                : 'Thanks for your work today. Have a good evening.',
-              repair_lines: Array.isArray(payload.repair_lines) ? payload.repair_lines.slice() : [],
-              end_of_day: {
-                cash_received: this.moneyValue(payload.end_of_day && payload.end_of_day.cash_received),
-                eftpos_sales: this.moneyValue(payload.end_of_day && payload.end_of_day.eftpos_sales),
-                afterpay_sales: this.moneyValue(payload.end_of_day && payload.end_of_day.afterpay_sales),
-                total_sales_input: this.moneyValue(payload.end_of_day && payload.end_of_day.total_sales_input),
-                accessories_sales: this.moneyValue(payload.end_of_day && payload.end_of_day.accessories_sales),
-                cash_to_be_banked: this.moneyValue(payload.end_of_day && payload.end_of_day.cash_to_be_banked)
-              }
-            };
-          },
-          closeSubmissionSuccess() {
-            this.stage = 'setup';
-            this.selectedStaffName = '';
-            this.submissionSuccess = {
-              report_code: '',
-              submitted_at: '',
-              encouragement_message: 'Thanks for your work today. Have a good evening.',
-              repair_lines: [],
-              end_of_day: {
-                cash_received: 0,
-                eftpos_sales: 0,
-                afterpay_sales: 0,
-                total_sales_input: 0,
-                accessories_sales: 0,
-                cash_to_be_banked: 0
-              }
-            };
-            this.resetForm();
-          },
-          lcdVariantOptions(modelName) {
-            return this.lcdItems
-              .filter(item => item.model_name === modelName)
-              .map(item => item.variant_name)
-              .sort((a, b) => {
-                const rankDiff = this.lcdVariantTypeRank(a) - this.lcdVariantTypeRank(b);
-                if (rankDiff !== 0) return rankDiff;
-                return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
-              });
-          },
-          onLcdModelChange(line) {
-            line.variant_name = '';
-          },
-          findLcdItem(line) {
-            return this.lcdItems.find(item =>
-              item.model_name === line.model_name &&
-              item.variant_name === line.variant_name
-            ) || null;
-          },
-          lcdAvailableLabel(line) {
-            const item = this.findLcdItem(line);
-            if (!item) return 'Choose model and part';
-            return String(item.current_qty) + ' in stock';
-          },
-          buildPayload() {
-            return {
-              store_code: this.selectedStoreCode,
-              staff_name: this.selectedStaffName,
-              report_date: this.todayIso,
-              notes: this.notes,
-              repair_lines: this.repairLines.filter(line => this.repairLineHasContent(line)),
-              dismissed_repair_sources: this.dismissedRepairSources,
-              faulty_broken_lines: this.faultyBrokenLines.filter(line => this.hasText([line.model_no_color, line.faulty_part_name, line.mention_issue, line.tech_name])),
-              device_sales_lines: this.deviceSalesLines.filter(line => this.hasText([line.model_color_gb, line.imei_no, line.new_or_used, line.staff_name, line.invoice_number, line.amount])),
-              device_buyback_lines: this.deviceBuybackLines.filter(line => this.hasText([line.model_color_gb_condition, line.imei, line.buy_back_form_done, line.staff_name, line.phone_tracker_done, line.amount])),
-              lcd_lines: this.lcdLines.filter(line => this.hasText([line.model_name, line.variant_name, line.action_type]) || Number(line.quantity || 0) > 0).map(line => {
-                const item = this.findLcdItem(line);
-                return {
-                  inventory_item_id: item ? item.id : null,
-                  model_name: line.model_name,
-                  variant_name: line.variant_name,
-                  action_type: line.action_type,
-                  quantity: Number(line.quantity || 0)
-                };
-              }),
-              end_of_day: {
-                cash_received: this.endOfDay.cash_received,
-                eftpos_sales: this.endOfDay.eftpos_sales,
-                afterpay_sales: this.endOfDay.afterpay_sales,
-                total_sales_input: this.endOfDayTotalSalesInput,
-                repair_sales: this.repairSalesTotal,
-                accessories_sales: this.accessoriesSalesTotal,
-                device_sales: this.deviceSalesTotal,
-                total_sales_breakdown: this.endOfDayTotalBreakdown,
-                expense_total: this.expenseTotal,
-                cash_to_be_banked: this.cashToBeBanked,
-                timesheet_lines: this.timesheetLines.filter(line => this.hasText([line.name, line.start_time, line.end_time, line.break_time]))
-              },
-              cash_expense_lines: this.cashExpenseLines.filter(line => this.hasText([line.expense, line.amount])),
-              customer_tracking: {
-                pay: Number(this.customerTracking.pay || 0),
-                miss: Number(this.customerTracking.miss || 0),
-                pick_up: Number(this.customerTracking.pick_up || 0),
-                question: Number(this.customerTracking.question || 0),
-                warranty: Number(this.customerTracking.warranty || 0),
-                total: this.customerTrackingTotal
-              },
-              missing_sales_lines: this.missingSalesLines.filter(line => this.hasText([line.product_name_service, line.staff_name, line.price, line.comments]))
-            };
-          },
-          applyDraft(draft) {
-            if (!draft || typeof draft !== 'object') return;
-            this.notes = draft.notes || '';
-            this.repairLines = Array.isArray(draft.repair_lines) && draft.repair_lines.length
-              ? draft.repair_lines.map(line => Object.assign(this.makeRepairLine(), line, { confirmed: line.confirmed === true, source_missing: false }))
-              : [this.makeRepairLine()];
-            this.dismissedRepairSources = Array.isArray(draft.dismissed_repair_sources)
-              ? draft.dismissed_repair_sources.filter(item => item && item.source_key && item.source_signature)
-              : [];
-            this.faultyBrokenLines = Array.isArray(draft.faulty_broken_lines) ? draft.faulty_broken_lines : [];
-            this.deviceSalesLines = Array.isArray(draft.device_sales_lines) ? draft.device_sales_lines : [];
-            this.deviceBuybackLines = Array.isArray(draft.device_buyback_lines) ? draft.device_buyback_lines : [];
-            this.lcdLines = Array.isArray(draft.lcd_lines) ? draft.lcd_lines.map(line => ({
-              model_name: line.model_name || '',
-              variant_name: line.variant_name || '',
-              action_type: line.action_type || '',
-              quantity: Number(line.quantity || 1)
-            })) : [];
-            this.cashExpenseLines = Array.isArray(draft.cash_expense_lines) ? draft.cash_expense_lines : [];
-            this.missingSalesLines = Array.isArray(draft.missing_sales_lines) ? draft.missing_sales_lines : [];
-            this.endOfDay = Object.assign({ cash_received: '', eftpos_sales: '', afterpay_sales: '' }, draft.end_of_day || {});
-            this.customerTracking = Object.assign({ pay: 0, miss: 0, pick_up: 0, question: 0, warranty: 0 }, draft.customer_tracking || {});
-            this.timesheetLines = Array.isArray(draft.end_of_day && draft.end_of_day.timesheet_lines) && draft.end_of_day.timesheet_lines.length
-              ? draft.end_of_day.timesheet_lines
-              : [this.makeTimesheetLine()];
-          },
-          async loadDraft() {
-            try {
-              const result = await window.Techm8StaffAuth.callRpc('get_daily_report_draft', {
-                session_token: window.Techm8StaffAuth.getToken(),
-                target_store_code: this.selectedStoreCode,
-                target_staff_name: this.selectedStaffName,
-                target_date: this.todayIso
-              });
-              if (result && result.has_draft && result.draft) {
-                this.reportReadOnly = Boolean(result.read_only);
-                this.applyDraft(result.draft);
-                this.draftLoadedAt = result.updated_at || new Date().toISOString();
-              } else {
-                this.reportReadOnly = false;
-              }
-            } catch (error) {
-              console.error(error);
-            }
-          },
-          async saveDraft() {
-            if (this.reportReadOnly) {
-              this.$message.warning('This report is read-only. Only its owner or Bowen can save changes.');
-              return;
-            }
-            this.draftSaving = true;
-            try {
-              await window.Techm8StaffAuth.callRpc('save_daily_report_draft', {
-                session_token: window.Techm8StaffAuth.getToken(),
-                payload: this.buildPayload()
-              });
-              this.draftLoadedAt = new Date().toISOString();
-              await this.loadStoreDrafts(this.selectedStoreCode);
-              this.$message.success('Draft saved.');
-            } catch (error) {
-              console.error(error);
-              this.$message.error(error.message || 'Could not save draft.');
-            } finally {
-              this.draftSaving = false;
-            }
-          },
-          validateBeforeSubmit(payload) {
-            for (const line of payload.repair_lines) {
-              if (!String(line.model_and_color || '').trim() || !String(line.problem_and_parts_used || '').trim()) {
-                this.$message.error('Each repair row needs model and problem / parts.');
-                return false;
-              }
-              if (line.source_missing || !line.confirmed) {
-                this.$message.error('Check and confirm every repair row before submitting.');
-                return false;
-              }
-            }
-
-            for (const line of payload.lcd_lines) {
-              if (!line.inventory_item_id || !line.model_name || !line.variant_name || !line.action_type) {
-                this.$message.error('Each parts row must include model, part / type, and action.');
-                return false;
-              }
-              const item = this.lcdItems.find(entry => entry.id === line.inventory_item_id);
-              if (!item || item.current_qty < Number(line.quantity || 0)) {
-                this.$message.error(line.model_name + ' (' + line.variant_name + ') does not have enough stock.');
-                return false;
-              }
-            }
-
-            return true;
-          },
-          async submitReport() {
-            if (this.reportReadOnly) {
-              this.$message.warning('This report is read-only. Only its owner or Bowen can submit it.');
-              return;
-            }
-            this.submitting = true;
-            try {
-              if (!await this.refreshInventory(true)) {
-                return;
-              }
-              if (!await this.refreshRepairSuggestions(true)) return;
-              const payload = this.buildPayload();
-              if (!this.validateBeforeSubmit(payload)) return;
-
-              const result = await window.Techm8StaffAuth.callRpc('submit_daily_report', {
-                session_token: window.Techm8StaffAuth.getToken(),
-                payload
-              });
-              if (!result || !result.ok) throw new Error('Daily report submission failed.');
-              this.submissionSuccess = this.buildSubmissionSuccessState(payload, result);
-              await this.loadSetup(this.selectedStoreCode);
-              await this.loadStoreDrafts(this.selectedStoreCode);
-              this.resetForm();
-              this.stage = 'report-success';
-            } catch (error) {
-              console.error(error);
-              this.$message.error(error.message || 'Could not submit daily report.');
-            } finally {
-              this.submitting = false;
-            }
           },
           buildInventoryCountPayload(confirmed) {
             return {
@@ -3051,7 +1526,6 @@
                 { confirmButtonText: 'OK' }
               );
 
-              await this.loadSetup(this.selectedStoreCode);
               await this.loadInventoryCountForm();
             } catch (error) {
               if (error === 'cancel' || error === 'close') {

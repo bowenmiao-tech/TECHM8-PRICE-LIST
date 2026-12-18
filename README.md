@@ -28,7 +28,7 @@ Front-end staff pages:
 - `pos.html` - Today Progress, store POS, Repair Board, Used Devices, and Invoice History
 - `quote.html` - repair quote lookup
 - `repair_workflow.html` - intake / workflow page
-- `daily-report.html` - daily report + weekly LCD count
+- `daily-report.html` - receive stock transfers + weekly LCD count
 - North Lakes now enters the same `daily-report.html` flow as other stores, using the existing staff login with no additional NL password. Drafts and submissions use the ordinary daily-report APIs.
 - `nl-report.html` - retained legacy North Lakes outsourced product sales entry and history; no longer the default daily-report route. Its functions, data and password-protected legacy access are preserved. Admin can review the original reports and settlements through **NL Report Archive** (`nl-report-admin.html`).
 - `staff-documents.html` - staff document templates and report examples
@@ -500,36 +500,18 @@ Data source:
 - Backup quote page reads local `data.json`
 - Apple model lookup reads local `apple_a_model_map.json`
 
-## Daily Report Rules
+## Receive Stock Rules
 
-`daily-report.html` combines:
-- daily report submission
-- weekly LCD inventory count entry
+`daily-report.html` is the Receive Stock page. It combines:
+- receiving pending warehouse transfers
+- weekly screen and battery count entry
 
-General report rules:
-- A daily report may have zero repair lines when the store has no completed repairs that day.
-- Do not require a manually added repair row.
-- If a row is present, that row still needs valid field content.
-- The report preloads each repair card when it first reaches ready for pickup or closes on that Brisbane date. Added repair jobs use their own completion date. Invoices alone do not create a completed-repair row, and memo cards are excluded.
-- Staff must confirm every populated repair row, including manual rows. Editing a row or changing its source data clears confirmation. Submission reloads completed repairs and rejects missing, duplicate, stale, or unconfirmed source rows.
-- Invoice references are shown when available. Amount is prefilled only from paid POS repair lines whose invoice business date matches the report date; staff should check later payments and corrections before confirming.
+The end-of-day report itself is completed in Close shift (`pos-close.html`).
 
-Draft rules:
-- Drafts are saved per `store + staff + report_date`.
-- Staff can resume saved drafts from the setup area.
-- If a real report for the same store/date already exists, stale draft handling should not block normal submitted-report behavior.
-
-Submission UX rules:
-- After successful daily report submission, show the success summary screen.
-- Success screen should include:
-  - repair summary
-  - end-of-day reporting summary
-  - one random encouragement message from database
-  - close button
-
-Encouragement messages:
-- Stored in database, not hardcoded in page text.
-- Randomly select one on successful daily report submission.
+- Inside POS the store always follows the till; there is no store picker. The name defaults to the staff member on the till and can be changed to any name the signed-in account may use.
+- Pending transfers for the store are listed straight away and refresh every minute while the page is visible.
+- Stock is only added after staff attach a photo and confirm receipt.
+- `?tracker_store=` opens the count directly and is used by the weekly Tracker notification.
 
 Staff currently seeded in `staff_directory`:
 - Andy
