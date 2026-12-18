@@ -3426,6 +3426,10 @@
       font-weight: 750;
     }
 
+    .stocktake-store[hidden] {
+      display: none;
+    }
+
     .stocktake-store strong {
       color: var(--tm-ink);
       font-weight: 900;
@@ -10110,6 +10114,7 @@
       </div>
       <div class="stocktake-form-body">
         <div class="stocktake-store"><span>Inventory location</span><strong id="stocktakeStoreName"></strong></div>
+        <div id="stocktakeCostRow" class="stocktake-store" hidden><span>Cost price</span><strong id="stocktakeCost"></strong></div>
         <div class="stocktake-fields">
           <label class="stocktake-field">
             Main category
@@ -11129,6 +11134,8 @@
       stocktakeTitle: document.getElementById('stocktakeTitle'),
       stocktakeMeta: document.getElementById('stocktakeMeta'),
       stocktakeStoreName: document.getElementById('stocktakeStoreName'),
+      stocktakeCostRow: document.getElementById('stocktakeCostRow'),
+      stocktakeCost: document.getElementById('stocktakeCost'),
       stocktakeCategory: document.getElementById('stocktakeCategory'),
       stocktakeSubcategory: document.getElementById('stocktakeSubcategory'),
       stocktakeQuantity: document.getElementById('stocktakeQuantity'),
@@ -11625,6 +11632,9 @@
 
     const POS_ADMIN_EMAIL = 'techm8contact@gmail.com';
 
+    // staff_directory ids allowed to see product cost in stocktake: Bowen, Joanna Chen.
+    const STOCKTAKE_COST_STAFF_IDS = new Set(['0', '6']);
+
     const POS_INACTIVE_STAFF_NAMES = new Set(['henry ang', 'janaphy', 'steven t']);
 
     let staffAccessResolve = null;
@@ -11744,6 +11754,14 @@
         ? window.Techm8StaffAuth.getProfile()
         : null;
       return normalizeStaffKey(profile && (profile.staff_email || profile.email || profile.login_email));
+    }
+
+    // Uses the signed-in account, not the staff name selected on the till.
+    function canSeeStocktakeCost() {
+      const profile = window.Techm8StaffAuth && window.Techm8StaffAuth.getProfile
+        ? window.Techm8StaffAuth.getProfile()
+        : null;
+      return STOCKTAKE_COST_STAFF_IDS.has(String(profile?.staff_id ?? ''));
     }
 
     function staffRoleFor(staff) {
@@ -19330,6 +19348,9 @@
         els.stocktakeImage.src = productPlaceholderImage(product);
       };
       els.stocktakeStoreName.textContent = storeById(state.storeId).name;
+      const showCost = canSeeStocktakeCost();
+      els.stocktakeCostRow.hidden = !showCost;
+      els.stocktakeCost.textContent = !showCost ? '' : (Number(product.cost_price) > 0 ? money(product.cost_price) : 'Not set');
       els.stocktakeCategory.innerHTML = categoryNames.map(name => `<option value="${escapeHtml(name)}" ${name === exactCategory.category_name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
       populateStocktakeSubcategories(exactCategory.id);
       els.stocktakeQuantity.value = String(Math.max(0, Math.floor(getProductStock(product))));
