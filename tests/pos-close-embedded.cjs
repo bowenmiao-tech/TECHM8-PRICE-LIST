@@ -44,7 +44,11 @@ const {chromium} = require('playwright');
         if (window.holdPrepare) await new Promise(resolve => { window.finishPrepare = resolve; });
         return {ok: true, date: '2026-12-18', staff: state.selectedStaffName, store: 'TechM8 Park Ridge', opening: 250,
           system: {cash: 0, card: 0}, slip: {}, version: 'v1', repairs: [], sales: [], buybacks: [], existing: null,
-          staff_names: [state.selectedStaffName], prior_expense: 0, inventory: [], draft: null};
+          staff_names: [state.selectedStaffName], prior_expense: 0, inventory: [
+            {id:11,model:'iPhone 11',variant:'Screen',qty:3},
+            {id:12,model:'iPhone 11',variant:'Battery',qty:2},
+            {id:13,model:'iPhone 12 Pro',variant:'Back glass',qty:1}
+          ], draft: null};
       }};
     });
     const shot = async name => process.env.SHOTS && page.screenshot({path: path.join(process.env.SHOTS, name)});
@@ -68,15 +72,31 @@ const {chromium} = require('playwright');
     await shot('close-1.png');
 
     // Leaving keeps the draft; reopening fetches fresh figures.
-    await frame.locator('input[type=time]').nth(0).fill('09:00');
-    await frame.locator('input[type=time]').nth(1).fill('17:00');
+    await frame.locator('[data-add=parts]').click();
+    const model=frame.locator('[data-picker=Model]');
+    const part=frame.locator('[data-name=parts] select').first();
+    await model.fill('11');
+    await frame.getByRole('option',{name:'iPhone 11',exact:true}).click();
+    assert.equal(await part.locator('option').count(),3);
+    await part.selectOption({index:2});
+    await model.fill('12pro');
+    await model.press('Enter');
+    assert.equal(await part.inputValue(),'');
+    assert.match(await part.innerText(),/Back glass/);
+    assert.doesNotMatch(await part.innerText(),/Battery/);
+    await part.selectOption({index:1});
+    await frame.locator('[data-name=parts] select').last().selectOption('Sold');
+    await frame.locator('[data-picker=Start]').click();
+    await frame.locator('[data-option="09:00"]').click();
+    await frame.locator('[data-picker=End]').fill('1730');
+    await frame.locator('[data-picker=End]').press('Tab');
     await page.click('#repairNavBtn');
     assert.ok(await gone());
     assert.equal(await page.evaluate(() => state.activeView), 'repair');
     assert.equal(await page.locator('#endShiftBtn.active').count(), 0);
     await open();
     await frame.locator('h1').waitFor();
-    assert.equal(await frame.locator('input[type=time]').nth(0).inputValue(), '09:00');
+    assert.equal(await frame.locator('[data-name=times] input[data-picker]').nth(0).inputValue(), '09:00');
     assert.equal(await page.evaluate(() => calls.filter(c => c === 'prepare').length), 2);
     await page.click('#internalToolBackBtn');
     assert.ok(await gone());
@@ -102,7 +122,7 @@ const {chromium} = require('playwright');
     await page.click('#internalToolRefreshBtn');
     await page.waitForFunction(() => window.techm8Close);
     await frame.locator('h1').waitFor();
-    assert.equal(await frame.locator('input[type=time]').nth(1).inputValue(), '17:00');
+    assert.equal(await frame.locator('[data-name=times] input[data-picker]').nth(1).inputValue(), '17:30');
 
     // Count, submit. Navigation is locked until the server answers.
     await frame.locator('footer .primary').click();
@@ -128,6 +148,8 @@ const {chromium} = require('playwright');
     assert.ok(await locked());
     await page.evaluate(() => window.finishSubmit());
     await frame.locator('h1', {hasText: 'Shift closed'}).waitFor();
+    assert.equal(await page.evaluate(() => submitted.report.lcd_lines[0].inventory_item_id),13);
+    assert.equal(await page.evaluate(() => submitted.report.timesheet_lines[0].end_time),17.5);
     assert.equal(await page.evaluate(() => submitted.cash_counts['50']), 5);
     assert.equal(await page.locator('#internalToolRefreshBtn').isVisible(), false);
     assert.equal(await page.evaluate(() => staffModals), 0);

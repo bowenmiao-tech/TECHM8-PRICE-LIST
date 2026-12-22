@@ -53,6 +53,17 @@ details[data-group="parts"] button[data-add] {background:#894b05;color:white;mar
 details[data-group="parts"] .row {border-color:#ebd09b}
 @media(max-width:720px){.columns:not(.count) {grid-template-columns:1fr;gap:0}main {padding:10px}section,details {padding-inline:10px}td,th,nav {font-size:12px}.row label {min-width:42%}footer button {flex:1}td input {padding:6px;width:84px}header {gap:6px}.count label {grid-template-columns:40px 1fr}}
 .pos-embedded body>header {display:none}
+.picker {position:relative;flex:1;min-width:155px}
+.picker label {min-width:0}
+[data-name="parts"] .picker,[data-name="parts"] label:first-of-type {flex:2}
+.picker-menu {position:absolute;z-index:5;left:0;top:100%;margin-top:3px;background:white;border:1px solid #bbd0cc;border-radius:10px;box-shadow:0 6px 18px #173d3520;width:100%;max-height:230px;overflow:auto;padding:4px}
+.picker-menu button {display:block;text-align:left;border:0;width:100%;font-weight:500}
+.picker-menu button[aria-selected=true] {background:#def3ec}
+.picker-menu.above {top:auto;bottom:100%;margin-bottom:3px}
+.picker-menu small {display:block;padding:8px}
+[data-name="times"] .picker-menu:not([hidden]) {display:grid;grid-template-columns:1fr 1fr}
+[data-name="times"] .picker-menu button {text-align:center;padding-inline:3px}
+@media(max-width:720px){.picker {min-width:43%}[data-name="parts"] .picker {flex-basis:100%}.picker input {font-size:16px}}
 </style>
 <script>if(new URLSearchParams(location.search).get('embed')==='pos') document.documentElement.classList.add('pos-embedded');</script>
 <header><strong>TECHM8</strong><span id="context"></span>
@@ -107,7 +118,7 @@ const manual = {
   parts:['Parts stock reduction',['Stock item','Action','Qty']]
 };
 const staffNames = [...data.staff_names];
-const choices = {Name:staffNames,Staff:staffNames,Technician:staffNames,'Stock item':items.size?Object.keys(inventory):null,Action:['Sold','Faulty','Broken','Send to other'],Type:['Expense','Unrecorded cash refund','Unrecorded cash buyback']};
+const choices = {Name:staffNames,Staff:staffNames,Technician:staffNames,Action:['Sold','Faulty','Broken','Send to other'],Type:['Expense','Unrecorded cash refund','Unrecorded cash buyback']};
 function newShift(){
   const report = {id:crypto.randomUUID(),page:1,counts:{},version:data.version};
   for(const name of Object.keys(auto)){
@@ -132,10 +143,112 @@ function timeValue(value){
   const minutes=Math.round(Number(value)*60);
   return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
+function parseTime(value){
+  const text=String(value).trim();
+  const match=/^(\d{1,2})(?:[:.]?(\d{2})|\.([0-9]))?$/.exec(text);
+  if(!match) return '';
+  const hour=Number(match[1]);
+  const minutes=match[3] ? Number(match[3])*6 : Number(match[2]||0);
+  if(hour>23 || minutes>59) return '';
+  return String(hour).padStart(2,'0')+':'+String(minutes).padStart(2,'0');
+}
 function hours(value){
-  const [h,m]=value.split(':').map(Number);
+  const [h,m]=parseTime(value).split(':').map(Number);
   return Number((h+m/60).toFixed(4));
 }
+const models=new Map();
+for(const [key,item] of items){
+  if(!models.has(item.model)) models.set(item.model,[]);
+  models.get(item.model).push({key,part:item.variant||item.model,qty:item.qty});
+}
+const modelNames=[...models.keys()].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+const timeChoices={
+  Start:['08:00','08:30','09:00','09:30','10:00','10:30','11:00','12:00'],
+  End:['16:00','16:30','17:00','17:30','18:00','18:30','20:00','21:00']
+};
+function picker(label,value,index){
+  const id=label+'-'+index;
+  const attrs=label==='Model'?'placeholder="Search model"':'inputmode="numeric" placeholder="9 or 1730"';
+  return '<div class="picker"><label>'+label+'<input required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="'+id+'" data-picker="'+label+'" '+attrs+' value="'+escapeText(value)+'"></label>'+
+    '<div class="picker-menu" id="'+id+'" role="listbox" hidden></div></div>';
+}
+function partOptions(model,key){
+  const parts=models.get(model)||[];
+  return '<option value="">Choose part…</option>'+parts.map(item=>
+    '<option value="'+escapeText(item.key)+'" '+(item.key===key?'selected':'')+'>'+escapeText(item.part)+' · '+item.qty+' in stock</option>').join('');
+}
+function searchKey(value){
+  return value.toLowerCase().replace(/[^a-z0-9]/g,'');
+}
+function displayOptions(input,showAll){
+  const menu=input.closest('.picker').querySelector('.picker-menu');
+  const type=input.dataset.picker;
+  const query=searchKey(input.value);
+  const list=type==='Model'?modelNames.filter(name=>showAll||searchKey(name).includes(query)):timeChoices[type];
+  menu.innerHTML=list.map((value,i)=>'<button type="button" role="option" tabindex="-1" id="'+menu.id+'-'+i+'" data-option="'+escapeText(value)+'">'+escapeText(value)+'</button>').join('')||'<small>No matching model</small>';
+  menu.hidden=false;
+  const bounds=input.getBoundingClientRect();
+  const below=window.innerHeight-bounds.bottom;
+  menu.classList.toggle('above',below<240 && bounds.top>below);
+  menu.style.maxHeight=Math.min(230,Math.max(100,Math.max(below,bounds.top)-12))+'px';
+  input.setAttribute('aria-expanded','true');
+  input.removeAttribute('aria-activedescendant');
+  menu.scrollTop=0;
+}
+function hideOptions(input){
+  input.closest('.picker').querySelector('.picker-menu').hidden=true;
+  input.setAttribute('aria-expanded','false');
+  input.removeAttribute('aria-activedescendant');
+}
+function choose(input,value){
+  input.value=value;
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  hideOptions(input);
+  if(input.dataset.picker==='Model') input.closest('.row').querySelector('select').focus();
+  else input.blur();
+}
+form.addEventListener('focusin',event=>{
+  const input=event.target;
+  if(!input.dataset.picker) return;
+  input.select();
+  displayOptions(input,true);
+});
+form.addEventListener('focusout',event=>{
+  const input=event.target;
+  if(!input.dataset.picker) return;
+  if(input.dataset.picker!=='Model' && parseTime(input.value)){
+    input.value=parseTime(input.value);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  hideOptions(input);
+});
+form.addEventListener('mousedown',event=>{
+  if(event.target.closest('[data-option]')) event.preventDefault();
+});
+form.addEventListener('keydown',event=>{
+  const input=event.target;
+  if(!input.dataset.picker) return;
+  const menu=input.closest('.picker').querySelector('.picker-menu');
+  const options=[...menu.querySelectorAll('button')];
+  const selected=options.findIndex(option=>option.getAttribute('aria-selected')==='true');
+  if(event.key==='Escape') return hideOptions(input);
+  if(event.key==='Enter'){
+    event.preventDefault();
+    const exact=options.find(option=>searchKey(option.dataset.option)===searchKey(input.value));
+    const option=options[selected] || (input.dataset.picker==='Model' && input.value ? exact||options[0] : null);
+    if(option && !menu.hidden) choose(input,option.dataset.option);
+    else if(input.reportValidity()) input.blur();
+  }
+  if(['ArrowDown','ArrowUp'].includes(event.key) && options.length){
+    event.preventDefault();
+    menu.hidden=false;
+    input.setAttribute('aria-expanded','true');
+    const next=event.key==='ArrowDown'?(selected+1)%options.length:(selected<=0?options.length-1:selected-1);
+    options.forEach((option,i)=>option.setAttribute('aria-selected',String(i===next)));
+    input.setAttribute('aria-activedescendant',options[next].id);
+    options[next].scrollIntoView({block:'nearest'});
+  }
+});
 function load(){
   const fresh=newShift();
   const saved=JSON.parse(localStorage.getItem(key));
@@ -170,14 +283,22 @@ function field(label,value,locked){
   let attrs='type="text"';
   if(['Amount','Price','Break (hours)'].includes(label)) attrs='type="number" min="0" step="0.01"';
   if(label==='Qty') attrs='type="number" min="1" step="1"';
-  if(['Start','End'].includes(label)) attrs='type="time"';
+
   return '<label>'+label+'<input '+attrs+' value="'+safe+'" '+(locked?'readonly ':'')+(locked||label==='Comments'?'':'required')+'></label>';
 }
 function rows(name){
   const [title,labels]=auto[name] || manual[name];
   const automatic=!!auto[name];
   const content=shift[name].map((row,index)=>{
-    const inputs=labels.map((label,i)=>field(label,row.values[i],automatic && (name!=='repairs'||i===0||label==='Amount'))).join('');
+    const inputs=labels.map((label,i)=>{
+      const value=row.values[i];
+      if(label==='Stock item' && items.size){
+        const model=items.get(value)?.model||row.model||'';
+        return picker('Model',model,index)+'<label>Part / Type<select required '+(models.has(model)?'':'disabled')+'>'+partOptions(model,value)+'</select></label>';
+      }
+      if(label==='Start'||label==='End') return picker(label,value,index);
+      return field(label,value,automatic && (name!=='repairs'||i===0||label==='Amount'));
+    }).join('');
     const action=automatic?'<button type="button" data-confirm class="'+(row.confirmed?'confirmed':'primary')+'">'+(row.confirmed?'✓ Confirmed':'Confirm')+'</button>':
       '<button type="button" class="remove" data-remove>Remove</button>';
     return '<div class="row" data-name="'+name+'" data-index="'+index+'">'+inputs+action+'</div>';
@@ -294,7 +415,19 @@ form.addEventListener('input',event=>{
   const row=input.closest('[data-name]');
   if(row){
     const line=shift[row.dataset.name][row.dataset.index];
-    line.values[Array.from(row.querySelectorAll('input,select')).indexOf(input)]=input.value;
+    if(input.dataset.picker) displayOptions(input,false);
+    if(input.dataset.picker==='Model'){
+      line.model=input.value;
+      line.values[0]='';
+      const select=row.querySelector('select');
+      select.innerHTML=partOptions(input.value,'');
+      select.disabled=!models.has(input.value);
+      input.setCustomValidity(select.disabled?'Choose a model from the list.':'');
+    } else {
+      if(input.dataset.picker) input.setCustomValidity(parseTime(input.value)?'':'Enter a time such as 9, 930 or 17:30.');
+      const controls=Array.from(row.querySelectorAll('input:not([data-picker=Model]),select'));
+      line.values[controls.indexOf(input)]=input.value;
+    }
     if(auto[row.dataset.name]){
       line.confirmed=false;
       const button=row.querySelector('button');
@@ -311,6 +444,7 @@ form.addEventListener('input',event=>{
 form.addEventListener('click',event=>{
   const button=event.target.closest('button[type=button]');
   if(!button) return;
+  if(button.hasAttribute('data-option')) return choose(button.closest('.picker').querySelector('input'),button.dataset.option);
   if(button.hasAttribute('data-done')) return bridge.exit();
   if(button.hasAttribute('data-print')) return printSlip();
   if(button.hasAttribute('data-back')) return navigate(1);
@@ -378,7 +512,7 @@ form.onsubmit=async event=>{
     }
     if(shift.expenses.some(row=>cents(row.values[2])<=0)) return alert('Enter a positive cash expense.');
     if(!shift.times.length) return alert('Add a staff timesheet.');
-    if(shift.times.some(({values:[,start,end,rest]})=>hours(end)-hours(start)<=Number(rest))) return alert('Check shift start, end and break.');
+    if(shift.times.some(({values:[,start,end,rest]})=>!parseTime(start)||!parseTime(end)||hours(end)-hours(start)<=Number(rest))) return alert('Check shift start, end and break.');
     const refs=new Set(shift.buybacks.map(row=>row.values[0].toLowerCase()));
     for(const {values} of shift.expenses){
       const ref=values[1].trim().toLowerCase();
