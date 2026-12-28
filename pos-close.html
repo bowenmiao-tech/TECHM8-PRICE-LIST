@@ -127,6 +127,7 @@ function newShift(){
   for(const name of Object.keys(manual)) report[name]=[];
   const draft=data.draft || {};
   report.times=(draft.end_of_day?.timesheet_lines||[]).map(r=>({values:[r.name,timeValue(r.start_time),timeValue(r.end_time),r.break_time||'0']}));
+  report.times=withAttendance(report.times);
   if(!report.times.length) report.times.push({values:[data.staff,'','','0']});
   report.parts=(draft.lcd_lines||[]).map(r=>({values:[
     Array.from(items).find(([,item])=>String(item.id)===String(r.inventory_item_id))?.[0]||'',
@@ -136,6 +137,13 @@ function newShift(){
   report.missing=(draft.missing_sales_lines||[]).map(r=>({values:[r.product_name_service,r.staff_name,r.price,r.comments]}));
   report.expenses=(draft.cash_expense_lines||[]).map(r=>({values:['Expense',r.expense,r.amount]}));
   return report;
+}
+// Recorded work times replace that person's typed row; rows for anyone else stay.
+function withAttendance(times){
+  const recorded=(data.attendance||[]).filter(r=>hours(r.end)-hours(r.start)>r.break_minutes/60);
+  const names=new Set(recorded.map(r=>r.name));
+  return recorded.map(r=>({values:[r.name,r.start,r.end,(r.break_minutes/60).toFixed(2)]}))
+    .concat(times.filter(row=>!names.has(row.values[0]) && !(recorded.length && !row.values[1] && !row.values[2])));
 }
 function timeValue(value){
   if(value==null || value==='') return '';
@@ -252,6 +260,7 @@ form.addEventListener('keydown',event=>{
 function load(){
   const fresh=newShift();
   const saved=JSON.parse(localStorage.getItem(key));
+  if(saved) saved.times=withAttendance(saved.times||[]);
   if(saved?.version===data.version) return saved;
   if(data.existing){
     fresh.page=2;
@@ -308,6 +317,10 @@ function rows(name){
   if(name==='parts') note='Check all screens and batteries used today. Enter each stock item and action once, with the total quantity.';
   if(name==='parts' && !items.size) note='Stock setup pending. Enter the model and part manually. Usage will be sent to the manager for reconciliation.';
   if(name==='expenses') note='POS refunds and buybacks are already included. Only enter additional cash paid out. Use a unique receipt reference.';
+  if(name==='times' && data.attendance?.length){
+    const open=data.attendance.filter(r=>r.open).map(r=>r.name);
+    note='Filled from recorded work times.'+(open.length?' Still working, so the finish shown is the current time: '+escapeText(open.join(', '))+'.':'');
+  }
   if(name==='faulty') note='Report only. Record actual stock movements under Parts stock reduction.';
   return '<details data-group="'+name+'" '+(name==='parts'||shift[name].length?'open':'')+'><summary>'+title+' <small>'+shift[name].length+'</small></summary><p class="muted">'+note+'</p>'+content+'<button type="button" data-add="'+name+'">＋ Add row</button></details>';
 }

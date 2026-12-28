@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="./used-device-sale-test.css?v=20260920.1">
   <script src="./used-device-sale-test.js?v=20260920.1"></script>
   <script src="./pos-takings.js"></script>
+  <script src="./pos-attendance.js?v=20261228.1"></script>
   <script src="./vendor/sortable.min.js"></script>
   <style>
     :root {
@@ -12653,6 +12654,7 @@
         return false;
       }
       context.nextStoreId = selectedStoreId;
+      await window.Techm8Attendance.login(selectedName, selectedStoreId, pin);
       setStaffContext(context);
       rememberVerifiedStaffContext(selectedName, selectedStoreId);
       closeStaffModal();
@@ -13745,7 +13747,9 @@
       delete window.techm8Close;
       els.internalToolRefreshBtn.hidden = false;
       if (session.closed && options.chooseStaff !== false) {
-        loadPosStaffSetup().finally(() => openStaffModal({ canCancel: false }));
+        window.Techm8Attendance.afterClose(session.staff)
+          .then(loadPosStaffSetup)
+          .finally(() => { if (window.Techm8StaffAuth.getToken()) openStaffModal({ canCancel: false }); });
       }
       return true;
     }
@@ -13776,6 +13780,7 @@
         }
         const staff = state.selectedStaffName;
         const store = repairTicketStoreCode();
+        session.staff = staff;
         const pending = () => readLocalArray(POS_ORDERS_KEY).filter(order =>
           order?.sync_pending && orderBelongsToCurrentShift(order, active));
         for (const order of pending()) await persistPosOrder(order, true);
@@ -13791,6 +13796,7 @@
           return result;
         }
         const data = await request('prepare');
+        data.attendance = await window.Techm8Attendance.timesheet();
         if (dailyClose !== session) return;
         window.techm8Close = {
           data, shiftId: active.id, methods: POS_TENDER_METHODS, exit,
@@ -13816,7 +13822,7 @@
         const frame = document.createElement('iframe');
         frame.title = 'Close shift';
         frame.className = 'internal-tool-frame';
-        frame.src = './pos-close.html?embed=pos&v=20261218.2';
+        frame.src = './pos-close.html?embed=pos&v=20261228.1';
         frame.onload = () => {
           if (dailyClose === session && !frame.contentDocument?.querySelector('#workflow h1')) {
             exit();
@@ -28169,6 +28175,7 @@
     els.endShiftBtn.addEventListener('click', () => localDashboardTestMode ? openEndShiftModal() : openDailyClose());
     els.switchUserBtn.addEventListener('click', () => openStaffModal({ canCancel: true }));
     els.staffLogoutBtn.addEventListener('click', async () => {
+      if (await window.Techm8Attendance.exit()) return;
       const accountName = signedInStaffName() || 'this account';
       if (!window.confirm(`Log out ${accountName}?`)) return;
       clearVerifiedStaffContext();
@@ -29403,7 +29410,8 @@
           clearLegacyDemoContext();
         }
         const resumedStaffContext = resumeActiveShift() || resumeVerifiedStaffContext();
-        if (!resumedStaffContext) await ensureStaffStoreAccess({ setupLoaded: true });
+        // A resumed session still needs today's PIN where work times are recorded.
+        if (!resumedStaffContext || await window.Techm8Attendance.start()) await ensureStaffStoreAccess({ setupLoaded: true });
         const productLoad = loadProducts();
         await syncCurrentShiftWithDatabase();
         await ensureOpeningCash();

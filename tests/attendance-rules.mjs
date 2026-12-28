@@ -1,0 +1,154 @@
+// Runs the attendance migration in an in-process Postgres. Needs @electric-sql/pglite:
+//   PGLITE=/path/to/node_modules/@electric-sql/pglite/dist/index.js node tests/attendance-rules.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const { PGlite } = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE) : '@electric-sql/pglite');
+const db = await PGlite.create();
+const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
+await db.exec(read('./fixtures/attendance-base.sql'));
+await db.exec(read('../supabase/migrations/20261228090000_add_staff_attendance.sql'));
+const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
+const pos = (who, payload) => one('select public.pos_attendance($1,$2)', [`staff-${who}`, { store_code: 'booval', device_token: 'd'.repeat(32), ...payload }]);
+const admin = payload => one('select public.admin_attendance($1,$2)', ['admin', payload]);
+const fails = (promise, text) => assert.rejects(promise, error => { assert.match(error.message, text); return true; });
+const day = n => one(`select to_char(public.attendance_today()+${n},'YYYY-MM-DD')`);
+const today = await day(0);
+
+// Rounding agreed with the owner: up to 5 nothing, 6-15 is 15, 16-30 is 30.
+for (const [raw, expected] of [[0,0],[5,0],[6,15],[15,15],[16,30],[30,30],[31,45],[45,45],[46,60]])
+  assert.equal(await one('select public.attendance_rounded($1)', [raw]), expected, `late ${raw}`);
+
+// Other stores are untouched.
+assert.equal((await pos(12, { store_code: 'parkridge', action: 'status' })).enabled, false);
+await fails(pos(13, { action: 'status' }), /access denied/i);
+
+// Start, break, return, finish, resume.
+let r = await pos(11, { action: 'status' });
+assert.equal(r.me.state, 'none');
+assert.deepEqual(r.team.map(x => x.name), ['Blair Test']);
+assert.equal((await pos(11, { action: 'arrive', pin: '0000' })).ok, false);
+await fails(pos(11, { action: 'break_start' }), /Start work/);
+r = await pos(11, { action: 'arrive', pin: '1111' });
+assert.equal(r.event, 'clock_in'); assert.equal(r.me.state, 'working');
+r = await pos(11, { action: 'arrive', pin: '1111' });
+assert.equal(r.event, null, 'a second PIN does not start work twice');
+assert.equal((await pos(11, { action: 'break_start' })).me.state, 'break');
+assert.equal((await pos(11, { action: 'break_start' })).event, null);
+assert.equal((await pos(11, { action: 'arrive', pin: '1111' })).event, 'break_end');
+assert.equal((await pos(11, { action: 'clock_out' })).me.state, 'ended');
+assert.equal((await pos(11, { action: 'clock_out' })).event, null);
+assert.equal((await pos(11, { action: 'arrive', pin: '1111' })).needs_confirm, 'resume');
+assert.equal((await pos(11, { action: 'arrive', pin: '1111', confirm: 'resume' })).me.state, 'working');
+
+// Colleague punches need the colleague's own PIN and do not change the operator.
+assert.equal((await pos(11, { action: 'arrive', target_name: 'Blair Test', pin: '1111' })).ok, false);
+r = await pos(11, { action: 'arrive', target_name: 'Blair Test', pin: '2222' });
+assert.equal(r.target.state, 'working'); assert.equal(r.me.name, 'Alex Test');
+assert.equal((await pos(11, { action: 'clock_out', target_name: 'Blair Test' })).ok, false);
+await fails(pos(11, { action: 'arrive', target_name: 'Casey Test', pin: '3333' }), /not assigned/);
+assert.equal(r.timesheet.length, 2);
+assert.equal((await pos(1, { action: 'arrive', pin: '9999' })).exempt, true);
+
+// Moving between two enabled stores closes the first one.
+await db.exec(`insert into public.attendance_stores values (2, public.attendance_today())`);
+assert.equal((await pos(12, { store_code: 'parkridge', action: 'arrive', pin: '2222' })).needs_confirm, 'transfer');
+await pos(12, { store_code: 'parkridge', action: 'arrive', pin: '2222', confirm: 'transfer' });
+assert.equal((await pos(12, { action: 'status' })).me.state, 'ended');
+await db.exec(`delete from public.attendance_stores where store_id=2; delete from public.attendance_records; delete from public.attendance_audit`);
+
+// New computers are flagged until approved.
+await db.exec(`update public.attendance_settings set cycle_anchor = date_trunc('week', public.attendance_today() - 14)::date; update public.attendance_stores set enabled_on = public.attendance_today() - 60`);
+const start = await one(`select to_char(cycle_anchor,'YYYY-MM-DD') from public.attendance_settings`);
+const at = n => one(`select to_char($1::date+${n},'YYYY-MM-DD')`, [start]);
+await pos(11, { action: 'arrive', pin: '1111' });
+let data = await admin({ action: 'load' });
+assert.ok(data.records[0].flags.includes('device') && data.records[0].needs_review);
+await admin({ action: 'approve_device', id: data.devices.find(x => x.store_id === 103).id, label: 'Counter' });
+data = await admin({ action: 'load' });
+assert.ok(!data.records[0].flags.includes('device'));
+await db.exec('delete from public.attendance_records');
+
+// A finished day: 09:20 start on a 09:00-17:30 roster, 40 minute break, 17:10 finish.
+const shift = { action: 'save_shift', staff_id: 11, store_id: 103, start: '09:00', end: '17:30', break_minutes: 30 };
+await admin({ ...shift, work_date: await at(0) });
+await fails(admin({ ...shift, work_date: await at(0) }), /overlapping/);
+await fails(admin({ ...shift, work_date: await at(1), end: '08:00' }), /after the start/);
+await fails(admin({ ...shift, staff_id: 13, work_date: await at(1) }), /not assigned/);
+const record = { action: 'save_record', staff_id: 11, store_id: 103, work_date: await at(0), clock_in: '09:20', clock_out: '17:10', breaks: [{ start: '12:00', end: '12:40' }] };
+await fails(admin(record), /reason/);
+const load = async () => admin({ action: 'load', date: start });
+await admin({ ...record, reason: 'test' });
+let rec = (await load()).records[0];
+assert.ok(rec.flags.includes('unrostered'), 'draft rosters do not count for lateness');
+assert.equal((await admin({ action: 'publish', store_id: 103, week_start: start })).affected, 1);
+rec = (await load()).records[0];
+assert.equal(rec.worked_minutes, 430, 'pay minutes use the real start, not the rounded lateness');
+assert.deepEqual([rec.late_actual, rec.late_minutes, rec.early_minutes, rec.break_minutes], [20, 30, 30, 40]);
+assert.deepEqual([...rec.flags].sort(), ['early_leave', 'late', 'long_break']);
+
+// Early arrival is paid from the roster start until approved.
+await admin({ ...record, id: rec.id, clock_in: '08:30', clock_out: '17:30', breaks: [], reason: 'early' });
+rec = (await load()).records[0];
+assert.equal(rec.worked_minutes, 510); assert.ok(rec.flags.includes('early_arrival') && rec.flags.includes('no_break'));
+await admin({ ...record, id: rec.id, clock_in: '08:30', clock_out: '17:30', breaks: [], reason: 'ok', early_approved: true });
+rec = (await load()).records[0];
+assert.equal(rec.worked_minutes, 540);
+await fails(admin({ ...record, id: rec.id, breaks: [{ start: '12:00', end: '12:40' }, { start: '12:30', end: '12:50' }], reason: 'x' }), /break times/);
+await fails(admin({ ...record, id: rec.id, breaks: [{ start: '08:00', end: '08:40' }], reason: 'x' }), /break times/);
+assert.equal((await load()).records[0].worked_minutes, 540, 'a rejected edit changes nothing');
+
+// Fortnight: 9h actual, one absence, 7.6h leave, an untracked store shift, copy week.
+await admin({ ...shift, work_date: await at(1) });
+await admin({ ...shift, staff_id: 12, store_id: 2, work_date: await at(1) });
+await admin({ action: 'publish', store_id: 103, week_start: start });
+await admin({ action: 'save_leave', staff_id: 11, work_date: await at(2), leave_type: 'annual', minutes: 456 });
+let copied = await admin({ action: 'copy_week', store_id: 103, week_start: await at(7) });
+assert.deepEqual([copied.affected, copied.skipped], [2, 0]);
+copied = await admin({ action: 'copy_week', store_id: 103, week_start: await at(7) });
+assert.deepEqual([copied.affected, copied.skipped], [0, 2]);
+data = await load();
+const sum = id => data.staff.find(x => x.id === id).summary;
+assert.deepEqual([sum(11).target, sum(11).actual, sum(11).leave, sum(11).rostered], [4560, 540, 456, 1920]);
+assert.equal(sum(11).absences, 1);
+assert.equal(sum(12).untracked, 480);
+assert.equal(sum(11).difference, sum(11).projected - 4560);
+await admin({ action: 'save_staff', staff_id: 11, has_target: true, target_minutes: 4560, starts_on: await at(7) });
+await admin({ action: 'save_staff', staff_id: 12, has_target: false });
+data = await load();
+assert.equal(sum(11).target, 2280, 'half a fortnight, half the target');
+assert.equal(sum(12).target, null); assert.equal(sum(12).difference, null);
+
+// Missing finish blocks locking; locking blocks edits; unlocking needs a reason.
+await db.exec(`insert into public.attendance_records(staff_id,store_id,work_date,clock_in) select 12,103,cycle_anchor+3,(cycle_anchor+3+time '09:00') at time zone 'Australia/Brisbane' from public.attendance_settings`);
+data = await load();
+const open = data.records.find(x => x.staff_id === 12);
+assert.ok(open.flags.includes('missing_out') && open.needs_review && open.worked_minutes === null);
+await fails(admin({ action: 'lock', date: start }), /review/);
+await admin({ action: 'delete_record', id: open.id, reason: 'mistake' });
+await admin({ action: 'lock', date: start });
+assert.ok((await load()).locked_at);
+await fails(admin({ ...shift, work_date: await at(3) }), /locked/);
+await fails(admin({ action: 'delete_record', id: rec.id, reason: 'x' }), /locked/);
+await fails(admin({ action: 'delete_shift', id: data.shifts[0].id }), /locked/);
+assert.equal((await load()).shifts.length, data.shifts.length);
+await fails(admin({ action: 'lock', date: today }), /not finished/);
+await fails(admin({ action: 'unlock', date: start }), /reason/);
+await admin({ action: 'unlock', date: start, reason: 'fix' });
+await fails(admin({ action: 'save_settings', cycle_anchor: await at(1), default_target_minutes: 4560, grace_minutes: 5, step_minutes: 15, week_alert_minutes: 2700 }), /Monday/);
+
+// Staff see only their own published shifts.
+const mine = await pos(12, { action: 'my_hours', offset: -1 });
+assert.equal(mine.shifts.length, 0, 'the other-store shift is still a draft'); assert.equal(mine.records.length, 0);
+await fails(one('select public.admin_attendance($1,$2)', ['staff-11', { action: 'load' }]), /Invalid admin/);
+
+// Browser roles can reach only the two entry points.
+for (const role of ['anon', 'authenticated']) {
+  await db.exec(`set role ${role}`);
+  await fails(db.query('select * from public.attendance_records'), /permission denied/);
+  await fails(db.query('select public.attendance_finish(1, now(), null)'), /permission denied/);
+  assert.equal((await pos(11, { action: 'status' })).ok, true);
+  await db.exec('reset role');
+}
+assert.ok((await load()).audit.some(x => x.reason === 'mistake' && x.before_data));
+console.log('Attendance rules passed');

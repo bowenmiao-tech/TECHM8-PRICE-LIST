@@ -45,7 +45,11 @@ Admin pages:
 - `monthly-fixed-costs-admin.html` - monthly fixed-cost view for TW, FF, NL, and PR; computes wages from store hours at $30/hour and shows rent, electricity, and internet costs. NL October 2026 uses its invoice; PR rent is estimated from the recurring items on its November invoice until an October invoice is supplied. The page includes a labelled October 2026 four-store estimated-profit snapshot; it does not combine RepairDesk and POS sales or automatically calculate profit for later months.
 - `nl-report-admin.html` - North Lakes product cost, payable, temporary save, and upload admin
 - `lcd-inventory-admin.html` - LCD inventory admin
-- `schedule-admin.html` - POS roster and staff PIN admin
+- `schedule-admin.html` - **Staff Schedule**: roster by store, fortnight hours against the 76-hour target, timesheet corrections, CSV export, fortnight lock, store computers and rules. Data lives in `attendance_*` tables and is reached only through `admin_attendance` (admin session) and `pos_attendance` (staff session). Staff PINs are managed by staff themselves, not here.
+  - A store records work times only when it has a row in `attendance_stores` (Booval first). To add a store: `insert into attendance_stores (store_id, enabled_on) select id, date 'YYYY-MM-DD' from store_locations where store_code = '...'`. Rostered hours at other stores count as worked once the day has passed.
+  - In an enabled store the first PIN of the day starts work; `Log out` offers Midbreak, Finish work or Switch user; Midbreak locks the screen until the PIN is entered. The clock button in the rail lets colleagues start, break or finish without changing the current user, and shows staff their own hours. Close shift fills the time-sheet from recorded times.
+  - `attendance_record_payload` is the only place that turns punches into minutes. Lateness up to 5 minutes is ignored, then rounded up to 15-minute steps; it is recorded, never deducted from paid minutes. Early starts count from the rostered start until approved. Every punch and correction is kept in `attendance_audit`.
+  - Deploy `20261228090000_add_staff_attendance.sql` before publishing the pages. Validation: `node tests/attendance-rules.mjs` and `node tests/attendance-browser.mjs` (both need `PGLITE` pointing at `@electric-sql/pglite`).
 - `stocktake-admin.html` - temporary per-staff POS stocktake access control
 
 Database / auth:
