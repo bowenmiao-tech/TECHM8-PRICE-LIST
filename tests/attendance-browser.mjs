@@ -15,6 +15,7 @@ await db.exec(read('tests/fixtures/attendance-base.sql'));
 await db.exec(read('supabase/migrations/20261228090000_add_staff_attendance.sql'));
 await db.exec(read('supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
 await db.exec(read('supabase/migrations/20261229103000_attendance_roster_review.sql'));
+await db.exec(read('supabase/migrations/20261229103001_roster_planning.sql'));
 
 // The two email functions run for real; only the mail provider is replaced, so nothing is ever sent.
 const letters = [], handlers = {}, realFetch = globalThis.fetch;
@@ -59,6 +60,7 @@ async function rpc(name, body) {
     case 'verify_staff_store_access': return { ok: true, allowed: true };
     case 'get_daily_report_setup': { const p = await profile(id); return { ok: true, stores: [], staff: [{ id, display_name: p.staff_name, email: p.staff_email, assigned_stores: [{ store_code: 'booval', store_name: 'Booval', is_primary: true }] }] }; }
     case 'verify_staff_pin': return one('select public.verify_staff_pin($1,$2,$3)', [body.session_token, body.target_staff_name, body.input_pin]);
+    case 'roster_staff': return one('select public.roster_staff($1,$2)', [body.session_token, body.payload]);
     case 'my_attendance': return one('select public.my_attendance($1,$2)', [body.session_token, body.period_offset]);
     case 'pos_attendance': if (attendanceDown) throw new Error('Attendance offline'); return one('select public.pos_attendance($1,$2)', [body.session_token, body.payload]);
     case 'admin_attendance': return one('select public.admin_attendance($1,$2)', [body.session_token, body.payload]);

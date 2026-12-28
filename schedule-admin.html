@@ -63,6 +63,19 @@
       dialog { padding:14px; }
       #toast { left:14px; right:14px; }
     }
+    .tabs { overflow:auto; white-space:nowrap; }
+    .link { border:0; padding:6px 2px; background:transparent; color:#066754; font-weight:650; cursor:pointer; }
+    .line { padding:10px 0; border-top:1px solid var(--line); }
+    .tile { width:100%; margin:4px 0; border:0; text-align:left; cursor:pointer; }
+    .tile[draggable=true] { cursor:grab; }
+    .tile:hover { outline:2px solid var(--green); }
+    .board { min-width:1130px; }
+    .board th:first-child { width:135px; }
+    .roster .chip small { white-space:normal; }
+    .roster td .gap { margin:4px 0; }
+    .roster .cell:has(.add) { align-content:center; }
+    .notice { overflow-wrap:anywhere; }
+    @media print { .scroll { overflow:visible; } .board { min-width:0; font-size:10px; } .board th:first-child,.board th:last-child { width:auto; } .board .chip { font-size:10px; } [data-add-day] { display:none; } }
     @media print { .tabs,.btn,select,#toast { display:none !important; } body { background:#fff; } main { padding:0; } .card { border:0; padding:0; } }
   </style>
 </head>
@@ -79,8 +92,11 @@
         </div>
       </header>
       <div id="loadError" class="notice" role="alert" hidden></div>
+      <div class="notice" id="liveAlerts" role="status" hidden></div>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="roster">Roster</button>
+        <button type="button" role="tab" data-tab="overview">All stores</button>
+        <button type="button" role="tab" data-tab="requests">Requests</button>
         <button type="button" role="tab" data-tab="timesheet">Timesheet</button>
         <button type="button" role="tab" data-tab="settings">Settings</button>
       </div>
@@ -89,6 +105,6 @@
   </div>
   <dialog id="dialog"></dialog>
   <div id="toast" role="status"></div>
-  <script src="./schedule-admin.js?v=20261229.2"></script>
+  <script src="./schedule-admin.js?v=20261229.3"></script>
 </body>
 </html>

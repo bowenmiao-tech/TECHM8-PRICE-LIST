@@ -362,7 +362,7 @@ window.Techm8Attendance = (() => {
     const day = iso => new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
     const end = new Date(Date.parse(result.start + 'T00:00:00Z') + 13 * 864e5).toISOString().slice(0, 10), s = result.summary;
     const days = [...new Set([...result.shifts, ...result.records, ...result.leave].map(item => item.work_date))].sort();
-    dialog.innerHTML = `<h2>My roster and hours</h2><p>${day(result.start)} – ${day(end)}</p>
+    dialog.innerHTML = `<h2>My roster and hours</h2><p><a href="./my-roster.html" target="_blank" rel="noopener">Confirm shifts, availability and requests ↗</a></p><p>${day(result.start)} – ${day(end)}</p>
       ${other == null ? '' : `<button type="button" data-offset="${other}">View another roster change →</button>`}
       <div class="att-row"><strong>Worked</strong><strong>${hm(s.actual)}</strong></div>${s.leave ? `<div class="att-row"><span>Paid leave</span><span>${hm(s.leave)}</span></div>` : ''}
       <div class="att-row"><span>Published roster</span><span>${hm(s.rostered)}</span></div>${s.target === null ? '' : `<div class="att-row"><span>Target</span><span>${hm(s.target)}</span></div>`}

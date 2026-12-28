@@ -20,6 +20,22 @@
     .day > div { min-width:0; overflow-wrap:anywhere; }
     .update { width:100%; color:#075747; border-color:#9bcfc2; background:#e5f4ef; margin-bottom:12px; }
     .time { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; } .line { padding:11px 0; border-bottom:1px solid #e9eff2; }
+    .tools { margin-bottom:14px; }
+    details { padding:6px 0; }
+    summary { cursor:pointer; font-weight:650; color:#076754; padding:8px 0; }
+    input,select { border:1px solid #c4d1d7; background:#fff; min-width:0; width:100%; font:inherit; padding:8px; border-radius:8px; min-height:44px; }
+    label { display:grid; gap:4px; min-width:0; font-size:14px; }
+    form,fieldset { min-width:0; display:grid; gap:10px; padding:10px 0; border:0; }
+    [hidden] {display:none!important;}
+    .dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+    .yes { background:#076754; color:white; }
+    .ok { color:#076754; }
+    section button { margin-top:6px; font-size:14px; }
+    #feedback:not(:empty) { position:sticky; top:4px; border-radius:10px; padding:10px; background:#17383b; color:white; z-index:2; }
+    #feedback:empty {display:none;}
+    .day [data-id] { margin-bottom:8px; }
+    main,#view,section { min-width:0; overflow-wrap:anywhere; }
+    main { grid-template-columns:minmax(0,1fr); }
   </style>
 </head>
 <body>
@@ -27,6 +43,7 @@
     <header><div><h1>My roster</h1><div id="name" class="muted"></div></div><button type="button" id="logout">Log out</button></header>
     <div class="row"><button type="button" data-move="-1" aria-label="Previous fortnight">←</button><strong id="period"></strong><button type="button" data-move="1" aria-label="Next fortnight">→</button></div>
     <div class="row"><button type="button" id="current">This fortnight</button><button type="button" id="refresh">Refresh</button></div>
+    <div id="feedback" role="status"></div>
     <div id="view" aria-live="polite">Loading…</div>
   </main></div>
   <script>
@@ -40,6 +57,108 @@
       const leaveTypes = { annual: 'Annual leave', personal: 'Sick / personal leave', unpaid: 'Unpaid leave', public_holiday: 'Public holiday' };
       let offset = 0, requestId = 0, lastOffset = 1;
 
+      const rpc = payload => window.Techm8StaffAuth.callRpc('roster_staff',{session_token:window.Techm8StaffAuth.getToken(),payload});
+      let currentData, sending = false;
+      function requestCards(data) {
+        const status = {invited:'Waiting for colleague',countered:'Waiting for original staff',pending:'Waiting for manager',approved:'Approved',declined:'Declined',withdrawn:'Withdrawn',expired:'Expired'};
+        return data.requests.map(r=>{
+          const answer = !r.mine && r.status==='invited';
+          const exchange = r.mine && r.status==='countered';
+          const returnable = data.shifts.filter(s=>s.work_date>=data.today);
+          return `<div class="line" data-request="${r.id}"><strong>${esc(r.mine ? r.peer ? 'To '+r.peer : 'My leave' : 'From '+r.owner)}</strong>
+            <div class="small">${esc(r.details)}${r.minutes?' · '+hm(r.minutes):''}</div>
+            <div class="small muted">${status[r.status]}</div>
+            ${answer ? `<label>Offer in return<select name="other"><option value="">Cover only</option>${returnable.map(s=>`<option value="${s.id}">${dayText(s.work_date)} · ${esc(s.store)} · ${s.start}–${s.end}</option>`).join('')}</select></label>
+            <div class="small muted">Only your published shifts in the selected fortnight are listed. An exchange needs both staff to agree.</div>
+            <button class="yes" data-act="accept">Accept / propose swap</button> <button data-act="decline">Decline</button>`:''}
+            ${exchange?'<button class="yes" data-act="agree">Agree to exchange</button>':''}
+            ${r.mine && ['pending','countered','invited'].includes(r.status)?'<button data-act="withdraw">Withdraw</button>':''}</div>`;
+        }).join('');
+      }
+      function optionsPanel(data) {
+        const incoming = data.requests.filter(r=>(!r.mine && r.status==='invited') || (r.mine && r.status==='countered')).length;
+        const timeRange = b => b.starts==='00:00:00' && b.ends==='24:00:00' ? 'All day' : b.starts.slice(0,5)+'–'+b.ends.slice(0,5);
+        const date = data.start>data.today?data.start:data.today;
+        return `<section class="tools"><details ${incoming?'open':''}><summary>Requests ${incoming?'· '+incoming+' need a reply':'('+data.requests.length+')'}</summary>
+          ${requestCards(data) || '<p class="small muted">No recent requests.</p>'}</details>
+          <details><summary>Availability &amp; leave</summary>
+          <form id="availability"><label>I need to<select name="action"><option value="block">Mark unavailable</option><option value="leave">Request full-day leave</option></select></label>
+          <div class="dates"><label>First day<input name="day" type="date" min="${data.today}" value="${date}" required></label>
+          <label>Last day (optional)<input name="last_day" type="date" min="${date}"></label></div>
+          <fieldset data-time><legend>Unavailable hours</legend><div class="small muted">Leave both blank for all day. Use a leave request or find cover for published shifts.</div>
+            <div class="dates"><label>From<input type="time" name="start"></label><label>To<input type="time" name="end"></label></div></fieldset>
+          <fieldset data-leave hidden disabled><legend>Full-day leave</legend>
+            <label>Type<select name="leave_type"><option value="annual">Annual</option><option value="personal">Sick / personal</option><option value="unpaid">Unpaid</option></select></label>
+            <label>Hours per day<input type="number" step="any" name="hours" value="7.6" min="0.25" max="24" required></label>
+            <div class="small muted">Every calendar day selected needs manager approval. Approval removes that day's shifts across all stores. For part days, contact your manager.</div></fieldset>
+          <button type="submit" class="yes">Submit</button></form>
+          ${data.blocks.map(b=>`<div class="row line small"><span>${dayText(b.work_date)} · ${timeRange(b)}</span><button data-unblock="${b.id}">Remove</button></div>`).join('')}
+          </details></section>`;
+      }
+      function controls(s,data) {
+        if (s.work_date<data.today) return '';
+        const requested=data.requests.some(r=>r.mine && r.shift_id===s.id && ['pending','countered','invited'].includes(r.status));
+        return `<div data-id="${s.id}">${s.confirmed?'<strong class="ok small">✓ Confirmed</strong>':'<button class="yes" data-confirm>Confirm shift</button>'}
+        ${requested?'<div class="small">Cover requested</div>':s.peers.length?`<details><summary>Swap / find cover</summary>
+          <label>Colleague<select name="peer"><option value="">Select</option>${s.peers.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+          <button data-offer>Send request</button></details>`:''}</div>`;
+      }
+      async function send(payload, question) {
+        if (sending || !currentData || (question && !confirm(question))) return;
+        sending=true;
+        $('view').inert=true;
+        $('feedback').textContent='Saving…';
+        try {
+          await rpc(payload);
+          $('feedback').textContent=payload.action==='confirm'?'Shift confirmed.':'Saved. Check Requests for approval status.';
+          await load();
+        } catch(e) { $('feedback').textContent=e.message; }
+        finally { sending=false; $('view').inert=false; }
+      }
+      $('view').addEventListener('click',event=>{
+        const b=event.target.closest('button');
+        if (!b || !currentData) return;
+        const d=b.dataset;
+        if (d.unblock) return send({action:'unblock',id:Number(d.unblock)},'Remove this unavailable time?');
+        const row=b.closest('[data-id]');
+        if (row) {
+          const s=currentData.shifts.find(x=>x.id===Number(row.dataset.id));
+          const payload={id:s.id,version:s.version};
+          if ('confirm' in d) return send({...payload,action:'confirm'});
+          if ('offer' in d) {
+            const colleague=Number(row.querySelector('select').value);
+            if (!colleague) return $('feedback').textContent='Choose a colleague.';
+            return send({...payload,action:'offer',colleague},'Offer this shift? You remain responsible until a manager approves.');
+          }
+        }
+        if (d.act) {
+          const box=b.closest('[data-request]');
+          const req=currentData.requests.find(r=>r.id===Number(box.dataset.request));
+          const other=d.act==='accept' && currentData.shifts.find(s=>s.id===Number(box.querySelector('select').value));
+          return send({action:d.act,id:req.id,version:req.version,...(other?{return_id:other.id,return_version:other.version}:{})},
+            other?'Propose this exchange? Both staff and a manager must agree.':b.textContent+'?');
+        }
+      });
+      function bindForm() {
+        const form=$('availability');
+        const select=form.querySelector('[name=action]');
+        select.onchange=()=>{
+          const leave=select.value==='leave';
+          form.querySelector('[data-time]').hidden=form.querySelector('[data-time]').disabled=leave;
+          form.querySelector('[data-leave]').hidden=form.querySelector('[data-leave]').disabled=!leave;
+        };
+        form.querySelector('[name=day]').onchange=e=>{form.querySelector('[name=last_day]').min=e.target.value;};
+        form.onsubmit=e=>{
+          e.preventDefault();
+          const v=Object.fromEntries(new FormData(form));
+          if (Boolean(v.start)!==Boolean(v.end)) return $('feedback').textContent='Enter both times or leave both blank.';
+          const payload={action:v.action,day:v.day,last_day:v.last_day||v.day};
+          if (v.action==='leave') Object.assign(payload,{minutes:Math.round(v.hours*60),leave_type:v.leave_type});
+          else if(v.start) Object.assign(payload,{start:v.start,end:v.end});
+          return send(payload,`${v.action==='leave'?'Request full-day leave':'Mark unavailable'} from ${payload.day} to ${payload.last_day}?`);
+        };
+      }
+
       async function load() {
         const wanted = offset, request = ++requestId;
         $('view').textContent = 'Loading…';
@@ -47,7 +166,7 @@
         document.querySelector('[data-move="1"]').disabled = offset >= lastOffset;
         document.querySelector('[data-move="-1"]').disabled = offset <= -26;
         try {
-          const data = await window.Techm8StaffAuth.callRpc('my_attendance', { session_token: window.Techm8StaffAuth.getToken(), period_offset: wanted });
+          const data = await rpc({action:'load',offset:wanted});
           if (request === requestId) render(data);
         } catch (error) {
           if (request !== requestId) return;
@@ -57,6 +176,7 @@
       }
 
       function render(data) {
+        currentData=data;
         offset = data.offset ?? offset;
         lastOffset = data.last_offset ?? 1;
         document.querySelector('[data-move="1"]').disabled = offset >= lastOffset;
@@ -68,14 +188,15 @@
           const on = list => list.filter(item => item.work_date === date);
           const shifts = on(data.shifts), leave = on(data.leave), records = on(data.records);
           return `<div class="day ${date === data.today ? 'today' : date < data.today ? 'past' : ''}"><div><strong>${dayText(date)}</strong>${date === data.today ? '<div class="small">Today</div>' : ''}</div><div>${
-            shifts.map(item => `<div class="time">${item.start}–${item.end}</div><div class="small">${esc(item.store)} · ${item.break_minutes}m midbreak</div>${item.note ? `<div class="small">${esc(item.note)}</div>` : ''}`).join('')}${
+            shifts.map(item => `<div class="time">${item.start}–${item.end}</div><div class="small">${esc(item.store)} · ${item.break_minutes}m midbreak</div>${item.note ? `<div class="small">${esc(item.note)}</div>` : ''}${controls(item,data)}`).join('')}${
             leave.map(item => `<div>${leaveTypes[item.type] || 'Leave'} · ${hm(item.minutes)}</div>`).join('')}${!shifts.length && !leave.length ? '<span class="muted">Not rostered</span>' : ''}${
             records.map(item => `<div class="small">${esc(item.store)} · Worked ${clock(item.clock_in)}–${item.clock_out ? clock(item.clock_out) : date === data.today ? 'now' : 'no finish time'}${item.worked_minutes === null ? '' : ` · ${hm(item.worked_minutes)}`}</div>`).join('')}</div></div>`;
         }).join('');
         const s = data.summary, line = (label, value) => `<div class="row line"><span>${label}</span><strong>${value}</strong></div>`;
         const other = data.unread_offsets?.[0];
         const jump = other == null ? '' : `<button class="update" type="button">Roster changed · View ${dayText(addDays(data.start, (other - offset) * 14))} →</button>`;
-        $('view').innerHTML = `${jump}<section>${days}</section><section style="margin-top:16px">${line('Rostered', hm(s.rostered))}${line('Worked', hm(s.actual))}${s.leave ? line('Paid leave', hm(s.leave)) : ''}${s.late_count ? line('Late', `${s.late_count}× · ${s.late_minutes}m`) : ''}</section>`;
+        $('view').innerHTML = `${jump}${optionsPanel(data)}<section>${days}</section><section style="margin-top:16px">${line('Rostered', hm(s.rostered))}${line('Worked', hm(s.actual))}${s.leave ? line('Paid leave', hm(s.leave)) : ''}${s.late_count ? line('Late', `${s.late_count}× · ${s.late_minutes}m`) : ''}</section>`;
+        bindForm();
         if (jump) $('view').querySelector('.update').onclick = () => { offset = other; load(); };
       }
 
