@@ -34,7 +34,7 @@
     .roster .today { background:#f4faf8; }
     .open-hours { font-weight:500; font-size:11px; }
     .cell { width:100%; min-height:52px; border:1px dashed transparent; border-radius:8px; background:none; padding:2px; text-align:left; cursor:pointer; display:grid; gap:3px; align-content:start; }
-    .cell:hover { border-color:#a9bcc4; } .cell .add { color:#8b9aa3; text-align:center; align-self:center; opacity:.55; } .cell:hover .add,.cell:focus .add { opacity:1; }
+    .cell:hover { border-color:#a9bcc4; } .cell .add { color:#627681; text-align:center; align-self:center; }
     .chip { display:block; padding:5px 7px; border-radius:7px; background:var(--green-soft); font-variant-numeric:tabular-nums; font-weight:650; }
     .chip small { display:block; font-weight:500; color:var(--muted); } .chip.draft { background:#fff; outline:1px dashed #6fae9e; outline-offset:-1px; }
     .chip.other { background:#eef1f3; } .chip.leave { background:#e9eefb; }
@@ -47,6 +47,22 @@
     .error { color:var(--red); font-weight:600; } .error:empty { display:none; }
     #toast { position:fixed; right:20px; bottom:20px; padding:12px 16px; border-radius:10px; background:#142331; color:#fff; opacity:0; pointer-events:none; transition:opacity .15s; } #toast.show { opacity:1; }
     [hidden] { display:none !important; }
+    main,.card,#view,.scroll,.form label { min-width:0; }
+    main,.card { grid-template-columns:minmax(0,1fr); }
+    .roster th:first-child,.roster td:first-child { position:sticky; left:0; background:#fff; z-index:1; box-shadow:1px 0 var(--line); overflow-wrap:anywhere; }
+    .gap { margin-top:4px; font-size:11px; color:var(--amber); background:var(--amber-soft); white-space:normal; padding:2px 4px; border-radius:4px; }
+    .roster .chip { font-size:13px; overflow-wrap:anywhere; }
+    #view[aria-busy=true] { opacity:.6; }
+    @media (max-width:640px) {
+      main { padding:10px; gap:10px; }
+      .card { padding:10px; }
+      .btn,.tabs button { padding:0 9px; min-height:44px; font-size:13px; }
+      .roster th:first-child { width:112px; }
+      .roster td:first-child { padding:8px 4px; }
+      input,select { font-size:16px; max-width:100%; }
+      dialog { padding:14px; }
+      #toast { left:14px; right:14px; }
+    }
     @media print { .tabs,.btn,select,#toast { display:none !important; } body { background:#fff; } main { padding:0; } .card { border:0; padding:0; } }
   </style>
 </head>
@@ -56,6 +72,7 @@
       <header>
         <div><h1>Staff Schedule</h1><div id="periodLabel" class="muted"></div></div>
         <div class="group">
+          <button class="btn" type="button" data-refresh>Refresh</button>
           <button class="btn" type="button" data-move="-14" aria-label="Previous fortnight">← Previous</button>
           <button class="btn" type="button" data-move="0">This fortnight</button>
           <button class="btn" type="button" data-move="14" aria-label="Next fortnight">Next →</button>
@@ -72,6 +89,6 @@
   </div>
   <dialog id="dialog"></dialog>
   <div id="toast" role="status"></div>
-  <script src="./schedule-admin.js?v=20261229.1"></script>
+  <script src="./schedule-admin.js?v=20261229.2"></script>
 </body>
 </html>

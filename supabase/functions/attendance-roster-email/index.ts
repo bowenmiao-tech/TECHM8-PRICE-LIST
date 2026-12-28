@@ -37,11 +37,20 @@ Deno.serve(async (request) => {
   if (!sessionToken) return jsonResponse({ ok: false, message: "Admin session is required." }, 401);
 
   try {
-    const people = await callRpc("attendance_roster_mail", { session_token: sessionToken }) as JsonRecord[];
+    const people = await callRpc("attendance_roster_mail", { session_token: sessionToken }) as (JsonRecord & { shifts: JsonRecord[] })[];
+    const payload = await request.json().catch(() => undefined);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return jsonResponse({ ok: false, message: "Invalid roster request." }, 400);
+    }
+    const ids = payload?.staff_ids;
+    if (ids !== undefined && (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0))) {
+      return jsonResponse({ ok: false, message: "Invalid roster recipients." }, 400);
+    }
     const sent: string[] = [];
     const failed: string[] = [];
     // One at a time: the mail provider limits requests per second.
     for (const person of people) {
+      if (ids && !ids.includes(person.staff_id)) continue;
       try {
         const response = await fetch(RELAY_URL, {
           method: "POST",
@@ -49,7 +58,7 @@ Deno.serve(async (request) => {
             "Content-Type": "application/json",
             "X-Techm8-Relay-Secret": Deno.env.get("STAFF_RESET_RELAY_SECRET") || "",
           },
-          body: JSON.stringify({ to: person.email, staffName: person.name, shifts: person.shifts }),
+          body: JSON.stringify({ to: person.email, staffName: person.name, shifts: person.shifts.slice(0, 100), more: person.shifts.length > 100, version: `${person.staff_id}-${person.changed_at}` }),
         });
         if (!response.ok) throw new Error(`relay ${response.status}`);
         await callRpc("attendance_roster_mailed", {

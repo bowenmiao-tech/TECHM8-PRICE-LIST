@@ -22,9 +22,9 @@
   const toast = text => { $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('show'), 3000); };
   const rpc = payload => window.Techm8StaffAuth.callRpc('admin_attendance', { session_token: window.Techm8StaffAuth.getToken(), payload });
 
-  // Emails everyone whose published roster changed since their last email.
-  async function emailRoster() {
-    const response = await fetch(`${window.TECHM8_SUPABASE.url}/functions/v1/attendance-roster-email`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-session': window.Techm8StaffAuth.getToken() }, body: '{}' }).catch(() => null);
+  // A publish targets just its recipients. The separate retry button covers all pending changes.
+  async function emailRoster(staffIds) {
+    const response = await fetch(`${window.TECHM8_SUPABASE.url}/functions/v1/attendance-roster-email`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-session': window.Techm8StaffAuth.getToken() }, body: JSON.stringify({ staff_ids: staffIds }) }).catch(() => null);
     const result = await response?.json().catch(() => null);
     if (!response?.ok || !result?.ok) throw new Error(result?.message || 'The roster emails could not be sent. Try again.');
     if (result.failed.length) throw new Error(`No email reached ${result.failed.join(', ')}. Try again.`);
@@ -33,9 +33,13 @@
 
   async function load() {
     const number = ++loadNumber;
+    $('view').inert = true;
+    $('view').setAttribute('aria-busy', 'true');
     try {
       const next = await rpc({ action: 'load', date });
       if (number !== loadNumber) return;
+      if (!next?.ok || !next.stores?.length) throw new Error('No active stores available.');
+      if (date === null) week = next.today >= addDays(next.start, 7) ? 1 : 0;
       data = next;
       date = data.start;
       if (!data.stores.some(item => item.id === storeId)) storeId = data.stores[0]?.id;
@@ -45,15 +49,24 @@
       if (number !== loadNumber) return;
       $('loadError').textContent = `Schedule could not be loaded. ${error.message}`;
       $('loadError').hidden = false;
-      if (!data) $('view').innerHTML = '<button class="btn" type="button" data-retry>Try again</button>';
+      data = null;
+      $('periodLabel').textContent = '';
+      $('view').innerHTML = '<button class="btn" type="button" data-retry>Try again</button>';
+    } finally {
+      if (number === loadNumber) {
+        $('view').inert = false;
+        $('view').removeAttribute('aria-busy');
+      }
     }
   }
 
   function render() {
+    const scroll = $('view').querySelector('.roster')?.parentElement.scrollLeft || 0;
     $('periodLabel').textContent = `${dayText(data.start)} – ${dayText(addDays(data.start, 13), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${data.locked_at ? ' · Locked' : ''}`;
     document.querySelectorAll('[data-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.tab === tab)));
     $('view').className = '';
     $('view').innerHTML = { roster: rosterView, timesheet: timesheetView, settings: settingsView }[tab]();
+    if (scroll && tab === 'roster') $('view').querySelector('.roster').parentElement.scrollLeft = scroll;
   }
 
   function targetText(summary) {
@@ -62,12 +75,33 @@
     return `<strong>${hm(summary.projected)}</strong> <span class="muted">/ ${hm(summary.target)}</span><div class="small ${gap > 0 ? 'over' : 'muted'}">${gap === 0 ? 'On target' : gap > 0 ? `${hm(gap)} over` : `${hm(-gap)} to go`}</div>`;
   }
 
+  // Opening-hour gaps are a planning aid. Break times are unknown until staff clock them.
+  function coverage(day) {
+    const hours = hoursOn(storeId, day);
+    const shifts = data.shifts.filter(s => s.store_id === storeId && s.work_date === day)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (!hours) return shifts.length ? 'Closed day shift' : '';
+    const gaps = [];
+    let cursor = hours.open;
+    for (const shift of shifts) {
+      if (shift.start >= hours.close || shift.end <= cursor) continue;
+      if (shift.start > cursor) gaps.push(cursor + '–' + shift.start);
+      cursor = shift.end;
+    }
+    if (cursor < hours.close) gaps.push(cursor + '–' + hours.close);
+    if (shifts.some(s => data.leave.some(l => l.staff_id === s.staff_id && l.work_date === day))) gaps.push('Check leave');
+    return shifts.length ? gaps.join(' · ') : 'No staff';
+  }
+
   function rosterView() {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart(), i));
+    const gaps = days.map(coverage);
     const inWeek = item => days.includes(item.work_date);
     const drafts = data.shifts.filter(item => item.store_id === storeId && inWeek(item) && !item.published).length;
     const people = data.staff.filter(item => (item.active && item.store_ids.includes(storeId)) || data.shifts.some(shift => shift.staff_id === item.id && shift.store_id === storeId));
     const current = store(storeId);
+    const missingEmail = people.filter(item => !item.has_email && data.shifts.some(s =>
+      s.store_id === storeId && s.staff_id === item.id && inWeek(s) && s.work_date >= data.today));
     const locked = Boolean(data.locked_at), waiting = data.pending_email;
     const rows = people.map(item => {
       const sum = item.summary.weeks[week], other = item.summary.weeks[1 - week];
@@ -75,12 +109,12 @@
       const cells = days.map(day => {
         const shifts = data.shifts.filter(shift => shift.staff_id === item.id && shift.work_date === day).sort((a, b) => a.start.localeCompare(b.start));
         const leave = data.leave.find(entry => entry.staff_id === item.id && entry.work_date === day);
-        const chips = shifts.map(shift => `<span class="chip ${shift.store_id !== storeId ? 'other' : shift.published ? '' : 'draft'}">${shift.start}–${shift.end}<small>${shift.store_id !== storeId ? esc(store(shift.store_id).name) : `${hm(net(shift))}${shift.published ? '' : ' · Draft'}`}</small></span>`).join('')
+        const chips = shifts.map(shift => `<span class="chip ${shift.store_id !== storeId ? 'other' : shift.published ? '' : 'draft'}">${shift.start}–${shift.end}<small>${shift.store_id !== storeId ? esc(store(shift.store_id).name) + (shift.published ? '' : ' · Draft') : `${hm(net(shift))}${shift.published ? '' : ' · Draft'}`}</small></span>`).join('')
           + (leave ? `<span class="chip leave">${LEAVE[leave.leave_type]}<small>${hm(leave.minutes)}</small></span>` : '');
         return `<td class="${day === data.today ? 'today' : ''}"><button class="cell" type="button" ${locked ? 'disabled' : ''} data-cell="${item.id}|${day}" aria-label="${esc(item.name)}, ${dayText(day)}">${chips || '<span class="add">+ Add</span>'}</button></td>`;
       }).join('');
       const alert = sum.projected > data.settings.week_alert_minutes;
-      return `<tr><td><strong>${esc(item.name)}</strong><div class="small ${alert ? 'over' : 'muted'}">Week ${hm(sum.projected)}${size ? ` · ${size}` : ''}${alert ? ' · High' : ''}</div></td>${cells}<td>${targetText(item.summary)}</td></tr>`;
+      return `<tr><td><strong>${esc(item.name)}</strong>${!item.active || !item.store_ids.includes(storeId) ? '<div class="over small">Check assignment</div>' : ''}<div class="small ${alert ? 'over' : 'muted'}">Week ${hm(sum.projected)}${size ? ` · ${size}` : ''}${alert ? ' · High' : ''}</div></td>${cells}<td>${targetText(item.summary)}</td></tr>`;
     }).join('');
     return `<section class="card">
       <div class="bar"><div class="group">
@@ -88,12 +122,14 @@
         ${[0, 1].map(i => `<button class="btn ${week === i ? 'primary' : ''}" type="button" data-week="${i}" aria-pressed="${week === i}">Week ${i + 1} · ${dayText(addDays(data.start, i * 7), { day: 'numeric', month: 'short' })}</button>`).join('')}
       </div><div class="group">
         <button class="btn" type="button" data-copy ${locked ? 'disabled' : ''}>Copy previous week</button>
-        <button class="btn primary" type="button" data-publish ${!drafts || locked ? 'disabled' : ''}>${drafts ? `Publish and email ${drafts} shift${drafts === 1 ? '' : 's'}` : 'All published'}</button>
+        <button class="btn primary" type="button" data-publish ${!drafts || locked ? 'disabled' : ''}>${drafts ? `Publish and email ${drafts} shift${drafts === 1 ? '' : 's'}` : data.shifts.some(s => s.store_id === storeId && inWeek(s)) ? 'All published' : 'No drafts'}</button>
       </div></div>
+      <div class="small muted">Gaps use scheduled times, including drafts. Check break cover separately. Totals include all stores.</div>
+      ${missingEmail.length ? `<div class="notice">No email address for ${missingEmail.map(x => esc(x.name)).join(', ')}. Notify them directly or update Staff Management.</div>` : ''}
       ${current.enabled_on ? '' : `<div class="notice">${esc(current.name)} does not record PIN attendance yet. Its past rostered hours are counted as worked.</div>`}
       ${drafts ? '<div class="small muted">Staff cannot see drafts, and drafts are not used to check lateness.</div>' : ''}
-      ${waiting.length ? `<div class="notice bar"><span>Roster changed but not emailed yet: ${waiting.map(esc).join(', ')}.</span><button class="btn" type="button" data-email>Email ${waiting.length === 1 ? 'them' : `${waiting.length} staff`} now</button></div>` : ''}
-      <div class="scroll"><table class="roster"><thead><tr><th>Staff</th>${days.map(day => { const open = hoursOn(storeId, day); return `<th class="${day === data.today ? 'today' : ''}">${dayText(day)}<div class="open-hours">${open ? `${open.open}–${open.close}` : 'Closed'}</div></th>`; }).join('')}<th>Fortnight</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No staff are assigned to this store. Assign them in Staff Management.</td></tr>'}</tbody></table></div>
+      ${waiting.length ? `<div class="notice bar"><span>All stores · Roster changed but not emailed yet: ${waiting.map(esc).join(', ')}.</span><button class="btn" type="button" data-email>Email ${waiting.length === 1 ? 'them' : `${waiting.length} staff`} now</button></div>` : ''}
+      <div class="scroll"><table class="roster"><thead><tr><th>Staff</th>${days.map((day, i) => { const open = hoursOn(storeId, day); return `<th class="${day === data.today ? 'today' : ''}">${dayText(day)}<div class="open-hours">${open ? `${open.open}–${open.close}` : 'Closed'}</div>${gaps[i] ? `<div class="gap">${gaps[i]}</div>` : ''}</th>`; }).join('')}<th>Fortnight</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No staff are assigned to this store. Assign them in Staff Management.</td></tr>'}</tbody></table></div>
     </section>`;
   }
 
@@ -110,28 +146,32 @@
     }).join('') || '<span class="muted">—</span>';
   }
 
+  const estimateStores = estimate => estimate.store_ids.map(id => store(id).name).join(' + ');
+
   function timesheetView() {
-    const people = data.staff.filter(item => item.store_ids.some(id => store(id).enabled_on) || data.records.some(rec => rec.staff_id === item.id));
+    const people = data.staff.filter(item => item.store_ids.some(id => store(id).enabled_on) || data.records.some(rec => rec.staff_id === item.id)
+      || data.shifts.some(shift => shift.staff_id === item.id && shift.published) || data.leave.some(l => l.staff_id === item.id));
     const review = data.records.filter(rec => rec.needs_review).length;
     const finished = addDays(data.start, 13) < data.today;
     const rows = people.map(item => {
-      const s = item.summary, open = openStaff.has(item.id);
+      const s = item.published_summary || item.summary, open = openStaff.has(item.id);
       const issues = [s.review && `<span class="tag bad">${s.review} to review</span>`, s.absences && `<span class="tag bad">${s.absences} absent</span>`,
         s.late_count && `<span class="tag warn">Late ${s.late_count}× · ${s.late_minutes}m</span>`, s.early_count && `<span class="tag warn">Left early ${s.early_count}× · ${s.early_minutes}m</span>`].filter(Boolean).join('');
       const detail = !open ? '' : [
         ...data.records.filter(rec => rec.staff_id === item.id).map(rec => [rec.work_date, `<tr><td>${dayText(rec.work_date)}<div class="small muted">${esc(store(rec.store_id).name)}</div></td><td>${rec.roster_start ? `${rec.roster_start}–${rec.roster_end}` : '—'}</td><td>${clock(rec.clock_in)}–${rec.clock_out ? clock(rec.clock_out) : rec.on_break_since ? 'on break' : rec.work_date === data.today ? 'working' : '?'}</td><td>${rec.break_minutes}m</td><td class="num">${rec.worked_minutes === null ? '?' : hm(rec.worked_minutes)}</td><td>${flagTags(rec)}</td><td><button class="btn" type="button" data-record="${rec.id}" ${data.locked_at ? 'disabled' : ''}>Edit</button></td></tr>`]),
+        ...(s.estimates || []).map(e => [e.work_date, `<tr><td>${dayText(e.work_date)}<div class="small muted">${esc(estimateStores(e))}</div></td><td colspan="3">Published roster</td><td class="num">${hm(e.minutes)}</td><td><span class="tag">Estimated · No PIN</span></td><td></td></tr>`]),
         ...absences(item).map(shift => [shift.work_date, `<tr><td>${dayText(shift.work_date)}<div class="small muted">${esc(store(shift.store_id).name)}</div></td><td>${shift.start}–${shift.end}</td><td>—</td><td>—</td><td class="num">0h</td><td><span class="tag bad">Absent</span></td><td><button class="btn" type="button" data-new-record="${item.id}|${shift.store_id}|${shift.work_date}" ${data.locked_at ? 'disabled' : ''}>Add times</button></td></tr>`]),
-        ...data.leave.filter(leave => leave.staff_id === item.id).map(leave => [leave.work_date, `<tr><td>${dayText(leave.work_date)}</td><td colspan="3">${LEAVE[leave.leave_type]}</td><td class="num">${hm(leave.minutes)}</td><td></td><td></td></tr>`])
+        ...data.leave.filter(leave => leave.staff_id === item.id).map(leave => [leave.work_date, `<tr><td>${dayText(leave.work_date)}</td><td colspan="3">${LEAVE[leave.leave_type]}</td><td class="num">${leave.leave_type === 'unpaid' ? '0h' : hm(leave.minutes)}</td><td></td><td></td></tr>`])
       ].sort((a, b) => a[0].localeCompare(b[0])).map(entry => entry[1]).join('');
       return `<tr class="person"><td><button type="button" data-person="${item.id}" aria-expanded="${open}">${open ? '▾' : '▸'} ${esc(item.name)}</button></td><td class="num">${s.target === null ? '—' : hm(s.target)}</td><td class="num">${hm(s.rostered)}</td><td class="num"><strong>${hm(s.actual)}</strong></td><td class="num">${hm(s.leave)}</td><td class="num">${hm(s.untracked)}</td><td class="num ${s.difference > 0 ? 'over' : ''}">${s.difference === null ? '—' : (s.difference > 0 ? '+' : '') + hm(s.difference)}</td><td>${issues || '<span class="muted">—</span>'}</td></tr>
         ${open ? `<tr><td colspan="8"><div class="scroll"><table><thead><tr><th>Day</th><th>Roster</th><th>Actual</th><th>Break</th><th class="num">Paid hours</th><th>Notes</th><th></th></tr></thead><tbody>${detail || '<tr><td colspan="7" class="muted">Nothing recorded in this fortnight.</td></tr>'}</tbody></table></div><button class="btn" type="button" data-new-record="${item.id}" ${data.locked_at ? 'disabled' : ''}>Add missing day</button></td></tr>` : ''}`;
     }).join('');
     return `<section class="card">
-      <div class="bar"><div><h2>Hours this fortnight</h2><div class="small muted">Difference = worked + paid leave + other stores + upcoming roster − target. Late minutes are recorded only; they are not deducted from paid hours.</div></div>
+      <div class="bar"><div><h2>Hours this fortnight</h2><div class="small muted">Drafts excluded. Difference = worked + paid leave + estimates for stores without PIN attendance + upcoming roster − target. Late minutes are recorded only; they are not deducted from paid hours.</div></div>
         <div class="group"><button class="btn" type="button" data-export>Export CSV</button><button class="btn" type="button" data-print>Print</button>
         ${data.locked_at ? '<button class="btn danger" type="button" data-unlock>Unlock</button>' : `<button class="btn primary" type="button" data-lock ${!finished || review ? 'disabled' : ''} title="${!finished ? 'Available after the fortnight ends' : review ? 'Resolve the records to review first' : ''}">Lock fortnight</button>`}</div></div>
       ${review ? `<div class="notice">${review} record${review === 1 ? ' needs' : 's need'} review. Open the staff member and check the red notes.</div>` : ''}
-      <div class="scroll"><table><thead><tr><th>Staff</th><th class="num">Target</th><th class="num">Rostered</th><th class="num">Worked</th><th class="num">Leave</th><th class="num">Other stores</th><th class="num">Difference</th><th>Notes</th></tr></thead><tbody>${rows || '<tr><td colspan="8">No attendance staff yet.</td></tr>'}</tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Staff</th><th class="num">Target</th><th class="num">Rostered</th><th class="num">Worked</th><th class="num">Paid leave</th><th class="num">Estimated</th><th class="num">Difference</th><th>Notes</th></tr></thead><tbody>${rows || '<tr><td colspan="8">No attendance staff yet.</td></tr>'}</tbody></table></div>
     </section>`;
   }
 
@@ -144,7 +184,7 @@
 
   function settingsView() {
     const s = data.settings;
-    const people = data.staff.filter(item => item.active && item.store_ids.some(id => store(id).enabled_on));
+    const people = data.staff.filter(item => item.active && item.store_ids.some(id => data.stores.some(shop => shop.id === id)));
     return `<div style="display:grid;gap:16px">
       <form class="card" data-form="settings"><h2>Rules</h2><div class="form">
         <label>Fortnight starts (Monday)<input name="cycle_anchor" type="date" required value="${s.cycle_anchor}"></label>
@@ -167,7 +207,11 @@
     const dialog = $('dialog');
     dialog.innerHTML = `<form method="dialog"><h2>${title}</h2>${body}<div class="error" role="alert"></div><div class="bar"><div class="group">${buttons}</div><div class="group"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit">${saveLabel}</button></div></div></form>`;
     const form = dialog.querySelector('form');
+    let saving = false;
+    dialog.oncancel = event => { if (saving) event.preventDefault(); };
     const run = async (action, message) => {
+      if (saving) return;
+      saving = true;
       const controls = [...form.querySelectorAll('button')];
       controls.forEach(button => { button.disabled = true; });
       form.querySelector('.error').textContent = '';
@@ -177,6 +221,7 @@
         toast(message);
         await load();
       } catch (error) {
+        saving = false;
         form.querySelector('.error').textContent = error.message;
         controls.forEach(button => { button.disabled = false; });
       }
@@ -189,24 +234,55 @@
   function openCell(staffId, day) {
     const shift = data.shifts.find(item => item.staff_id === staffId && item.work_date === day && item.store_id === storeId);
     const leave = data.leave.find(item => item.staff_id === staffId && item.work_date === day);
+    const others = data.shifts.filter(s => s.staff_id === staffId && s.work_date === day && s.store_id !== storeId);
     const recent = data.shifts.filter(item => item.staff_id === staffId && item.store_id === storeId).sort((a, b) => b.work_date.localeCompare(a.work_date))[0];
     const open = hoursOn(storeId, day);
     const value = shift || { start: open?.open || '09:00', end: open?.close || '17:00', break_minutes: recent?.break_minutes ?? 30, note: '' };
     const { form, run } = openDialog(`${esc(person(staffId).name)} · ${dayText(day)}`, `
+      ${others.map(s => `<div class="notice">Also at ${esc(store(s.store_id).name)} · ${s.start}–${s.end}${s.published ? '' : ' · Draft'}</div>`).join('')}
       <label class="check"><input type="radio" name="kind" value="shift" ${leave && !shift ? '' : 'checked'}> Shift at ${esc(store(storeId).name)}</label>
       <div class="form" data-kind="shift"><label>Start<input name="start" type="time" value="${value.start}"></label><label>End<input name="end" type="time" value="${value.end}"></label><label>Midbreak (minutes)<input name="break_minutes" type="number" min="0" max="240" value="${value.break_minutes}"></label><label class="wide">Note for staff<input name="note" maxlength="200" value="${esc(value.note)}"></label></div>
+      <div class="small" data-kind="shift" data-duration aria-live="polite"></div>
       ${open ? '' : '<div class="notice" data-kind="shift">The store is closed on this day.</div>'}
       <label class="check"><input type="radio" name="kind" value="leave" ${leave && !shift ? 'checked' : ''}> Leave</label>
       <div class="form" data-kind="leave"><label>Type<select name="leave_type">${Object.entries(LEAVE).map(([key, label]) => `<option value="${key}" ${leave?.leave_type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Hours<input name="hours" type="number" min="0.25" max="24" step="any" value="${Number(((leave?.minutes || (shift ? net(shift) : 456)) / 60).toFixed(2))}"></label></div>
+      ${shift || others.length ? '<div data-kind="leave" class="notice">Leave applies across all stores. Existing shifts stay visible. Remove full-day shifts first or confirm partial leave.</div>' : ''}
+      ${leave ? '<div data-kind="shift" class="notice">This day already has leave. Saving a shift keeps that leave.</div>' : ''}
       ${shift?.published ? '<div class="small muted">This shift is published. Staff will see the change straight away. Use “Email now” on the roster when you have finished.</div>' : ''}`,
     async values => {
-      if (values.kind === 'leave') return rpc({ action: 'save_leave', staff_id: staffId, work_date: day, leave_type: values.leave_type, minutes: Math.round(values.hours * 60) });
+      if (values.kind === 'leave') {
+        if (!(Number(values.hours) > 0)) throw new Error('Enter leave hours.');
+        if ((shift || others.length) && !confirm('Keep the existing shifts and record leave on the same day?')) throw new Error('No changes made.');
+        return rpc({ action: 'save_leave', expected_at: leave?.updated_at ?? null, confirm_leave: Boolean(shift || others.length), staff_id: staffId, work_date: day, leave_type: values.leave_type, minutes: Math.round(values.hours * 60) });
+      }
       if (!values.start || !values.end || values.break_minutes === '') throw new Error('Enter the start, end and break.');
-      return rpc({ action: 'save_shift', id: shift?.id, staff_id: staffId, store_id: storeId, work_date: day, start: values.start, end: values.end, break_minutes: Number(values.break_minutes), note: values.note });
+      const conflict = others.find(s => s.start < values.end && s.end > values.start);
+      if (conflict) throw new Error(`Overlaps ${store(conflict.store_id).name} ${conflict.start}–${conflict.end}.`);
+      if (net(values) <= 0) throw new Error('The shift must be longer than the break.');
+      if (leave && !confirm('Keep the leave and save a shift on the same day?')) throw new Error('No changes made.');
+      return rpc({ action: 'save_shift', id: shift?.id, expected_at: shift?.updated_at, confirm_leave: Boolean(leave), staff_id: staffId, store_id: storeId, work_date: day, start: values.start, end: values.end, break_minutes: Number(values.break_minutes), note: values.note });
     }, `${shift ? '<button class="btn danger" type="button" data-remove="shift">Remove shift</button>' : ''}${leave ? '<button class="btn danger" type="button" data-remove="leave">Remove leave</button>' : ''}`);
-    const show = () => form.querySelectorAll('[data-kind]').forEach(box => { box.hidden = box.dataset.kind !== form.elements.kind.value; });
-    form.addEventListener('change', show); show();
-    form.querySelectorAll('[data-remove]').forEach(button => { button.onclick = () => run(() => rpc(button.dataset.remove === 'shift' ? { action: 'delete_shift', id: shift.id } : { action: 'delete_leave', id: leave.id }), 'Removed.'); });
+    const show = () => {
+      form.querySelectorAll('[data-kind]').forEach(box => {
+        box.hidden = box.dataset.kind !== form.elements.kind.value;
+        box.querySelectorAll('input,select').forEach(input => { input.disabled = box.hidden; });
+      });
+      const { start, end, break_minutes } = form.elements;
+      const minutes = net({ start: start.value, end: end.value, break_minutes: break_minutes.value });
+      const outside = open && (start.value < open.open || end.value > open.close);
+      form.querySelector('[data-duration]').textContent = minutes > 0 && break_minutes.value !== ''
+        ? `Net shift · ${hm(minutes)}${outside ? ' · Outside opening hours' : ''}` : 'Check shift times and break.';
+    };
+    form.addEventListener('input', show); show();
+    form.querySelectorAll('[data-remove]').forEach(button => {
+      button.onclick = () => {
+        const removingShift = button.dataset.remove === 'shift';
+        const item = removingShift ? shift : leave;
+        const label = removingShift ? `${store(storeId).name} shift (${shift.start}–${shift.end})` : 'leave across all stores';
+        if (confirm(`Remove ${label} for ${person(staffId).name} on ${dayText(day)}?${removingShift && shift.published ? ' This takes effect immediately.' : ''}`))
+          run(() => rpc({ action: 'delete_' + button.dataset.remove, id: item.id, expected_at: item.updated_at }), 'Removed.');
+      };
+    });
   }
 
   function openRecord(record, preset = {}) {
@@ -224,14 +300,14 @@
       <label class="check"><input name="early_approved" type="checkbox" ${record?.early_approved ? 'checked' : ''}> Pay time worked before the rostered start</label>
       ${record ? '<label class="check"><input name="use_current_roster" type="checkbox"> Check lateness against the current roster</label>' : ''}
       <div class="form"><label class="wide">Reason (required)<input name="reason" required maxlength="300"></label></div>`,
-    async (values, element) => rpc({ action: 'save_record', id: record?.id, staff_id: staffId, store_id: values.store_id && Number(values.store_id), work_date: values.work_date, clock_in: values.clock_in, clock_out: values.clock_out,
+    async (values, element) => rpc({ action: 'save_record', expected_record: record, id: record?.id, staff_id: staffId, store_id: values.store_id && Number(values.store_id), work_date: values.work_date, clock_in: values.clock_in, clock_out: values.clock_out,
       early_approved: Boolean(values.early_approved), use_current_roster: Boolean(values.use_current_roster), reason: values.reason,
       breaks: [...element.querySelectorAll('[data-break]')].map(row => { const [start, end] = row.querySelectorAll('input'); return { start: start.value, end: end.value }; }).filter(item => item.start || item.end) }),
     record ? '<button class="btn danger" type="button" data-delete>Remove record</button>' : '');
     form.addEventListener('click', event => {
       if (event.target.matches('[data-add-break]')) form.querySelector('[data-breaks]').insertAdjacentHTML('beforeend', breakRow());
       if (event.target.matches('[data-drop]')) event.target.closest('[data-break]').remove();
-      if (event.target.matches('[data-delete]') && form.elements.reason.reportValidity() && confirm('Remove this whole attendance record? The original times stay in History.')) run(values => rpc({ action: 'delete_record', id: record.id, reason: values.reason }), 'Removed.');
+      if (event.target.matches('[data-delete]') && form.elements.reason.reportValidity() && confirm('Remove this whole attendance record? The original times stay in History.')) run(values => rpc({ action: 'delete_record', expected_record: record, id: record.id, reason: values.reason }), 'Removed.');
     });
   }
 
@@ -262,8 +338,12 @@
     data.staff.forEach(item => {
       data.records.filter(rec => rec.staff_id === item.id).forEach(rec => lines.push([item.name, rec.work_date, store(rec.store_id).name, 'Work', rec.roster_start, rec.roster_end, clock(rec.clock_in), clock(rec.clock_out), rec.break_minutes, rec.clock_out ? hours(rec.worked_minutes) : '', rec.late_minutes, rec.late_actual, rec.early_minutes, rec.flags.map(flag => FLAGS[flag][0]).join('; ')]));
       data.leave.filter(leave => leave.staff_id === item.id).forEach(leave => lines.push([item.name, leave.work_date, '', LEAVE[leave.leave_type], '', '', '', '', '', leave.leave_type === 'unpaid' ? '0.00' : hours(leave.minutes)]));
+      (item.summary.estimates || []).forEach(e => lines.push([item.name, e.work_date, estimateStores(e), 'Estimated from published roster', '', '', '', '', '', hours(e.minutes), '', '', '', 'No PIN attendance']));
       absences(item).forEach(shift => lines.push([item.name, shift.work_date, store(shift.store_id).name, 'Absent', shift.start, shift.end, '', '', '', '0.00']));
     });
+    const header = lines.shift();
+    lines.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+    lines.unshift(header);
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob(['\ufeff' + lines.map(line => line.map(quote).join(',')).join('\r\n')], { type: 'text/csv' }));
     link.download = `timesheet-${data.start}.csv`;
@@ -273,17 +353,29 @@
 
   async function publish(button) {
     button.disabled = true;
-    try { await rpc({ action: 'publish', store_id: storeId, week_start: weekStart() }); }
-    catch (error) { toast(error.message); button.disabled = false; return; }
-    try { const sent = await emailRoster(); toast(sent ? `Roster published. Emailed ${sent} staff.` : 'Roster published.'); }
+    const start = weekStart();
+    const drafts = data.shifts.filter(s => s.store_id === storeId && !s.published && s.work_date >= start && s.work_date <= addDays(start, 6));
+    const recipients = [...new Set(drafts.filter(s => s.work_date >= data.today && person(s.staff_id).has_email).map(s => s.staff_id))];
+    const gaps = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => d >= data.today && coverage(d));
+    if (!confirm(`Publish ${drafts.length} shift(s) at ${store(storeId).name} for ${dayText(start)} – ${dayText(addDays(start, 6))}?
+Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.length ? '\nCheck coverage: ' + gaps.map(d => dayText(d)).join(', ') : ''}`)) {
+      button.disabled = false;
+      return;
+    }
+    const expected_drafts = Object.fromEntries(drafts.map(s => [s.id, s.updated_at]));
+    $('view').inert = true;
+    try { await rpc({ action: 'publish', store_id: storeId, week_start: start, expected_drafts }); }
+    catch (error) { toast(error.message); $('view').inert = false; button.disabled = false; return; }
+    try { const sent = recipients.length ? await emailRoster(recipients) : 0; toast(sent ? `Roster published. Emailed ${sent} staff.` : 'Roster published.'); }
     catch (error) { toast(`Roster published. ${error.message}`); }
     await load();
   }
 
   async function act(button, payload, message) {
     button.disabled = true;
+    $('view').inert = true;
     try { const result = await rpc(payload); toast(typeof message === 'function' ? message(result) : message); await load(); }
-    catch (error) { toast(error.message); button.disabled = false; }
+    catch (error) { toast(error.message); $('view').inert = false; button.disabled = false; }
   }
 
   document.addEventListener('click', event => {
@@ -293,13 +385,15 @@
     if ('close' in d) return $('dialog').close();
     if ('retry' in d) return load();
     if (!data) return;
+    if ($('view').inert) return;
     if (d.tab) { tab = d.tab; render(); }
     else if (d.move) { date = d.move === '0' ? null : addDays(data.start, Number(d.move)); week = 0; load(); }
+    else if ('refresh' in d) load();
     else if (d.week) { week = Number(d.week); render(); }
     else if (d.cell) { const [id, day] = d.cell.split('|'); openCell(Number(id), day); }
-    else if ('copy' in d) act(button, { action: 'copy_week', store_id: storeId, week_start: weekStart() }, result => `${result.affected} shifts copied as drafts${result.skipped ? `, ${result.skipped} skipped` : ''}.`);
+    else if ('copy' in d && confirm(`Copy last week's ${store(storeId).name} shifts as drafts from ${dayText(weekStart())}? Leave, closed days, clashes and ineligible staff will be skipped.`)) act(button, { action: 'copy_week', store_id: storeId, week_start: weekStart() }, result => `${result.affected} shifts copied as drafts${result.skipped ? `, ${result.skipped} skipped` : ''}.`);
     else if ('publish' in d) publish(button);
-    else if ('email' in d) { button.disabled = true; emailRoster().then(sent => toast(`Emailed ${sent} staff.`), error => toast(error.message)).then(load); }
+    else if ('email' in d && confirm('Email all pending staff across all stores? ' + data.pending_email.join(', '))) { button.disabled = true; $('view').inert = true; emailRoster().then(sent => toast(`Emailed ${sent} staff.`), error => toast(error.message)).then(load); }
     else if (d.hours) openHours(data.stores.find(item => item.id === Number(d.hours)));
     else if (d.person) { const id = Number(d.person); if (!openStaff.delete(id)) openStaff.add(id); render(); }
     else if (d.record) openRecord(data.records.find(item => item.id === Number(d.record)));
@@ -309,7 +403,14 @@
     else if (d.revoke) { if (confirm('Block this computer? Future times from it will need review.')) act(button, { action: 'revoke_device', id: Number(d.revoke) }, 'Computer blocked.'); }
     else if ('export' in d) exportCsv();
     else if ('print' in d) window.print();
-    else if ('lock' in d) { if (confirm('Lock this fortnight? Rosters and times can no longer be changed.')) act(button, { action: 'lock', date: data.start }, 'Fortnight locked.'); }
+    else if ('lock' in d) {
+      const drafts = data.shifts.filter(s => !s.published).length;
+      const absent = data.staff.reduce((n, item) => n + item.summary.absences, 0);
+      const estimated = data.staff.reduce((n, item) => n + item.summary.untracked, 0);
+      const checks = [drafts && `${drafts} drafts excluded`, absent && `${absent} absences`, estimated && `${hm(estimated)} estimated without PINs`].filter(Boolean);
+      if (confirm(`Lock ${$('periodLabel').textContent}? Rosters and times will be read-only.${checks.length ? '\n' + checks.join(' · ') : ''}`))
+        act(button, { action: 'lock', date: data.start }, 'Fortnight locked.');
+    }
     else if ('unlock' in d) openDialog('Unlock this fortnight', '<div class="form"><label class="wide">Reason (required)<input name="reason" required maxlength="300"></label></div>', values => rpc({ action: 'unlock', date: data.start, reason: values.reason }), '', 'Unlock');
   });
   document.addEventListener('change', event => { if (event.target.id === 'storeSelect') { storeId = Number(event.target.value); render(); } });

@@ -355,19 +355,22 @@ window.Techm8Attendance = (() => {
     let result;
     try { result = await call(here(), 'my_hours', { offset }); }
     catch (error) { dialog.querySelector('p').textContent = error.message; return; }
-    if (current?.me) current.me.roster_changed = false; // the server marks it seen when it is opened
+    offset = result.offset ?? offset;
+    const other = result.unread_offsets?.[0];
+    if (current?.me) current.me.roster_changed = other != null;
     paint();
     const day = iso => new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
     const end = new Date(Date.parse(result.start + 'T00:00:00Z') + 13 * 864e5).toISOString().slice(0, 10), s = result.summary;
     const days = [...new Set([...result.shifts, ...result.records, ...result.leave].map(item => item.work_date))].sort();
     dialog.innerHTML = `<h2>My roster and hours</h2><p>${day(result.start)} – ${day(end)}</p>
+      ${other == null ? '' : `<button type="button" data-offset="${other}">View another roster change →</button>`}
       <div class="att-row"><strong>Worked</strong><strong>${hm(s.actual)}</strong></div>${s.leave ? `<div class="att-row"><span>Paid leave</span><span>${hm(s.leave)}</span></div>` : ''}
       <div class="att-row"><span>Published roster</span><span>${hm(s.rostered)}</span></div>${s.target === null ? '' : `<div class="att-row"><span>Target</span><span>${hm(s.target)}</span></div>`}
       ${s.late_count ? `<div class="att-row"><span>Late</span><span>${s.late_count}× · ${s.late_minutes} minutes</span></div>` : ''}<h3 style="margin:18px 0 0;font-size:16px">Days</h3>
       ${days.map(date => `<div class="att-row"><span>${day(date)}</span><span>${[...result.shifts.filter(x => x.work_date === date).map(x => `Roster ${x.start}–${x.end} · ${esc(x.store)}${x.note ? `<br>${esc(x.note)}` : ''}`),
         ...result.records.filter(x => x.work_date === date).map(x => `<strong>${clock(x.clock_in)}–${x.clock_out ? clock(x.clock_out) : date === result.today ? 'now' : 'no finish time'}</strong>${x.worked_minutes === null ? '' : ` · ${hm(x.worked_minutes)}`}${x.break_minutes ? ` · break ${x.break_minutes}m` : ''}`),
-        ...result.leave.filter(x => x.work_date === date).map(x => `Leave ${hm(x.minutes)}`)].join('<br>')}</span></div>`).join('') || '<p style="margin-top:10px">No published roster or hours yet.</p>'}
-      <div class="att-foot"><button type="button" data-offset="${offset - 1}">← Previous</button><button type="button" data-offset="${offset + 1}" ${offset >= 1 ? 'disabled' : ''}>Next →</button><button type="button" data-close>Close</button></div>`;
+        ...result.leave.filter(x => x.work_date === date).map(x => `${x.type === 'unpaid' ? 'Unpaid leave' : 'Leave'} ${hm(x.minutes)}`)].join('<br>')}</span></div>`).join('') || '<p style="margin-top:10px">No published roster or hours yet.</p>'}
+      <div class="att-foot"><button type="button" data-offset="${offset - 1}" ${offset <= -26 ? 'disabled' : ''}>← Previous</button><button type="button" data-offset="${offset + 1}" ${offset >= (result.last_offset ?? 1) ? 'disabled' : ''}>Next →</button><button type="button" data-close>Close</button></div>`;
     dialog.querySelectorAll('[data-offset]').forEach(button => { button.onclick = () => openHours(Number(button.dataset.offset)); });
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
   }

@@ -17,6 +17,8 @@
     section { background:#fff; border:1px solid #dce5e9; border-radius:14px; padding:4px 16px; }
     .day { display:grid; grid-template-columns:104px 1fr; gap:12px; padding:13px 0; border-bottom:1px solid #e9eff2; } .day:last-child,.line:last-child { border:0; }
     .day.past { color:#6d7c86; } .day.today { margin:0 -16px; padding:13px 16px; background:#e5f4ef; }
+    .day > div { min-width:0; overflow-wrap:anywhere; }
+    .update { width:100%; color:#075747; border-color:#9bcfc2; background:#e5f4ef; margin-bottom:12px; }
     .time { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; } .line { padding:11px 0; border-bottom:1px solid #e9eff2; }
   </style>
 </head>
@@ -24,6 +26,7 @@
   <div data-auth-protected><main>
     <header><div><h1>My roster</h1><div id="name" class="muted"></div></div><button type="button" id="logout">Log out</button></header>
     <div class="row"><button type="button" data-move="-1" aria-label="Previous fortnight">←</button><strong id="period"></strong><button type="button" data-move="1" aria-label="Next fortnight">→</button></div>
+    <div class="row"><button type="button" id="current">This fortnight</button><button type="button" id="refresh">Refresh</button></div>
     <div id="view" aria-live="polite">Loading…</div>
   </main></div>
   <script>
@@ -34,38 +37,51 @@
       const dayText = iso => new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
       const clock = at => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Australia/Brisbane' }).format(new Date(at));
       const hm = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-      let offset = 0;
+      const leaveTypes = { annual: 'Annual leave', personal: 'Sick / personal leave', unpaid: 'Unpaid leave', public_holiday: 'Public holiday' };
+      let offset = 0, requestId = 0, lastOffset = 1;
 
       async function load() {
-        const wanted = offset;
-        document.querySelector('[data-move="1"]').disabled = offset >= 1;
+        const wanted = offset, request = ++requestId;
+        $('view').textContent = 'Loading…';
+        $('period').textContent = '';
+        document.querySelector('[data-move="1"]').disabled = offset >= lastOffset;
         document.querySelector('[data-move="-1"]').disabled = offset <= -26;
         try {
           const data = await window.Techm8StaffAuth.callRpc('my_attendance', { session_token: window.Techm8StaffAuth.getToken(), period_offset: wanted });
-          if (wanted === offset) render(data);
+          if (request === requestId) render(data);
         } catch (error) {
-          if (wanted !== offset) return;
+          if (request !== requestId) return;
           $('view').innerHTML = `<p role="alert">${esc(error.message)}</p><button type="button">Try again</button>`;
-          $('view').querySelector('button').onclick = () => location.reload();
+          $('view').querySelector('button').onclick = load;
         }
       }
 
       function render(data) {
+        offset = data.offset ?? offset;
+        lastOffset = data.last_offset ?? 1;
+        document.querySelector('[data-move="1"]').disabled = offset >= lastOffset;
+        document.querySelector('[data-move="-1"]').disabled = offset <= -26;
+        $('current').disabled = offset === 0;
         $('name').textContent = data.name;
-        $('period').textContent = `${dayText(data.start)} – ${dayText(addDays(data.start, 13))}`;
+        $('period').textContent = `${dayText(data.start)} – ${dayText(addDays(data.start, 13))} ${addDays(data.start, 13).slice(0,4)}`;
         const days = Array.from({ length: 14 }, (_, i) => addDays(data.start, i)).map(date => {
           const on = list => list.filter(item => item.work_date === date);
           const shifts = on(data.shifts), leave = on(data.leave), records = on(data.records);
           return `<div class="day ${date === data.today ? 'today' : date < data.today ? 'past' : ''}"><div><strong>${dayText(date)}</strong>${date === data.today ? '<div class="small">Today</div>' : ''}</div><div>${
             shifts.map(item => `<div class="time">${item.start}–${item.end}</div><div class="small">${esc(item.store)} · ${item.break_minutes}m midbreak</div>${item.note ? `<div class="small">${esc(item.note)}</div>` : ''}`).join('')}${
-            leave.map(item => `<div>Leave · ${hm(item.minutes)}</div>`).join('')}${!shifts.length && !leave.length ? '<span class="muted">Not rostered</span>' : ''}${
-            records.map(item => `<div class="small">Worked ${clock(item.clock_in)}–${item.clock_out ? clock(item.clock_out) : date === data.today ? 'now' : 'no finish time'}${item.worked_minutes === null ? '' : ` · ${hm(item.worked_minutes)}`}</div>`).join('')}</div></div>`;
+            leave.map(item => `<div>${leaveTypes[item.type] || 'Leave'} · ${hm(item.minutes)}</div>`).join('')}${!shifts.length && !leave.length ? '<span class="muted">Not rostered</span>' : ''}${
+            records.map(item => `<div class="small">${esc(item.store)} · Worked ${clock(item.clock_in)}–${item.clock_out ? clock(item.clock_out) : date === data.today ? 'now' : 'no finish time'}${item.worked_minutes === null ? '' : ` · ${hm(item.worked_minutes)}`}</div>`).join('')}</div></div>`;
         }).join('');
         const s = data.summary, line = (label, value) => `<div class="row line"><span>${label}</span><strong>${value}</strong></div>`;
-        $('view').innerHTML = `<section>${days}</section><section style="margin-top:16px">${line('Rostered', hm(s.rostered))}${line('Worked', hm(s.actual))}${s.leave ? line('Paid leave', hm(s.leave)) : ''}${s.late_count ? line('Late', `${s.late_count}× · ${s.late_minutes}m`) : ''}</section>`;
+        const other = data.unread_offsets?.[0];
+        const jump = other == null ? '' : `<button class="update" type="button">Roster changed · View ${dayText(addDays(data.start, (other - offset) * 14))} →</button>`;
+        $('view').innerHTML = `${jump}<section>${days}</section><section style="margin-top:16px">${line('Rostered', hm(s.rostered))}${line('Worked', hm(s.actual))}${s.leave ? line('Paid leave', hm(s.leave)) : ''}${s.late_count ? line('Late', `${s.late_count}× · ${s.late_minutes}m`) : ''}</section>`;
+        if (jump) $('view').querySelector('.update').onclick = () => { offset = other; load(); };
       }
 
       document.querySelectorAll('[data-move]').forEach(button => { button.onclick = () => { offset += Number(button.dataset.move); load(); }; });
+      $('current').onclick = () => { offset = 0; load(); };
+      $('refresh').onclick = load;
       $('logout').onclick = () => window.Techm8StaffAuth.logout();
       window.Techm8StaffAuth.init({ rootSelector: '[data-auth-protected]', title: 'My roster', subtitle: 'Sign in with your staff email and password, the same as POS.', requireLoginEmail: true, loginPlaceholder: 'Staff email', buttonLabel: 'Sign in' }).then(load);
     })();

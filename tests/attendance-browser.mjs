@@ -14,6 +14,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 await db.exec(read('tests/fixtures/attendance-base.sql'));
 await db.exec(read('supabase/migrations/20261228090000_add_staff_attendance.sql'));
 await db.exec(read('supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
+await db.exec(read('supabase/migrations/20261229103000_attendance_roster_review.sql'));
 
 // The two email functions run for real; only the mail provider is replaced, so nothing is ever sent.
 const letters = [], handlers = {}, realFetch = globalThis.fetch;
@@ -79,7 +80,7 @@ async function newContext() {
       catch (error) { return route.fulfill({ status: 400, json: { message: error.message }, headers }); }
     }
     if (url.pathname.endsWith('/attendance-roster-email')) {
-      const answer = await handlers['attendance-roster-email'](new Request(request.url(), { method: 'POST', headers: { 'x-admin-session': request.headers()['x-admin-session'] || '' }, body: '{}' }));
+      const answer = await handlers['attendance-roster-email'](new Request(request.url(), { method: 'POST', headers: { 'x-admin-session': request.headers()['x-admin-session'] || '' }, body: request.postData() }));
       return route.fulfill({ status: answer.status, json: await answer.json(), headers });
     }
     if (url.pathname.endsWith('/pos-shared-state')) {
@@ -104,10 +105,15 @@ try {
   await admin.goto(`${base}/schedule-admin.html`);
   await admin.locator('.roster').waitFor();
   assert.equal(await admin.locator('#storeSelect option:checked').textContent(), 'Booval');
+  assert.ok(await admin.locator('.gap').count());
+  await admin.setViewportSize({ width:390, height:844 });
+  assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await admin.setViewportSize({ width:1440, height:900 });
   await admin.locator(`[data-cell="11|${today}"]`).click();
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
   assert.equal(await admin.locator('dialog [name=start]').inputValue(), weekday ? '09:00' : '10:00');
   assert.equal(await admin.locator('dialog [name=end]').inputValue(), weekday === 4 ? '18:00' : weekday === 6 || !weekday ? '16:00' : '17:00');
+  assert.match(await admin.locator('dialog [data-duration]').textContent(), /Net shift/);
   await shot(admin, 'admin-default.png');
   await admin.locator('dialog [name=start]').fill('00:00'); await admin.locator('dialog [name=end]').fill('23:59');
   await admin.locator('dialog [type=submit]').click();
@@ -271,7 +277,23 @@ try {
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await phone.locator('[data-move="1"]').click();
   await phone.locator('.day.today').waitFor({ state: 'detached' });
+  await phone.locator('.day').first().waitFor();
   assert.equal(await phone.locator('[data-move="1"]').isDisabled(), true);
+
+  // A different shop's pending email must not go out during publishing.
+  await db.exec(`insert into public.attendance_shifts(staff_id,store_id,work_date,start_time,end_time,published)
+    values (12,2,public.attendance_today()+56,'09:00','17:00',true),
+           (11,103,public.attendance_today()+56,'10:00','16:00',true)`);
+  const subset = await handlers['attendance-roster-email'](new Request('https://x.invalid/', {
+    method:'POST', headers:{'x-admin-session':'admin'}, body:JSON.stringify({staff_ids:[11]})
+  }));
+  assert.deepEqual((await subset.json()).sent, ['Alex Test']);
+  assert.deepEqual(await one("select public.admin_attendance('admin','{\"action\":\"load\"}')->'pending_email'"), ['Blair Test']);
+  await phone.locator('#refresh').click();
+  await phone.locator('button.update').click();
+  await phone.getByText('10:00–16:00').waitFor();
+  await phone.locator('#current').click();
+  await phone.locator('.day.today .time').waitFor();
 
   assert.deepEqual(errors, []);
   console.log('Attendance browser flow passed');

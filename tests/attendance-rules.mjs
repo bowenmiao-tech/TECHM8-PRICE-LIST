@@ -9,6 +9,7 @@ const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 await db.exec(read('./fixtures/attendance-base.sql'));
 await db.exec(read('../supabase/migrations/20261228090000_add_staff_attendance.sql'));
 await db.exec(read('../supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
+await db.exec(read('../supabase/migrations/20261229103000_attendance_roster_review.sql'));
 const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
 const pos = (who, payload) => one('select public.pos_attendance($1,$2)', [`staff-${who}`, { store_code: 'booval', device_token: 'd'.repeat(32), ...payload }]);
 const admin = payload => one('select public.admin_attendance($1,$2)', ['admin', payload]);
@@ -112,7 +113,11 @@ data = await load();
 const sum = id => data.staff.find(x => x.id === id).summary;
 assert.deepEqual([sum(11).target, sum(11).actual, sum(11).leave, sum(11).rostered], [4560, 540, 456, 1920]);
 assert.equal(sum(11).absences, 1);
-assert.equal(sum(12).untracked, 480);
+assert.equal(sum(12).untracked, 0, 'past drafts cannot count as worked');
+await admin({ action: 'publish', store_id: 2, week_start: start });
+data = await load();
+assert.equal(sum(12).untracked, 480, 'published time at a store without PINs counts once');
+assert.deepEqual(sum(12).estimates, [{work_date:await at(1),store_ids:[2],minutes:480}]);
 assert.equal(sum(11).difference, sum(11).projected - 4560);
 await admin({ action: 'save_staff', staff_id: 11, has_target: true, target_minutes: 4560, starts_on: await at(7) });
 await admin({ action: 'save_staff', staff_id: 12, has_target: false });
@@ -127,8 +132,16 @@ const open = data.records.find(x => x.staff_id === 12);
 assert.ok(open.flags.includes('missing_out') && open.needs_review && open.worked_minutes === null);
 await fails(admin({ action: 'lock', date: start }), /review/);
 await admin({ action: 'delete_record', id: open.id, reason: 'mistake' });
+await admin({ ...record, id:rec.id, clock_in:'09:08', reason:'Check frozen rounding' });
 await admin({ action: 'lock', date: start });
 assert.ok((await load()).locked_at);
+await admin({action:'save_staff', staff_id:11, has_target:false});
+await admin({action:'save_settings',cycle_anchor:start,default_target_minutes:4500,grace_minutes:30,step_minutes:30,week_alert_minutes:2700});
+data = await load();
+assert.equal(sum(11).target, 2280, 'target remains frozen after locking');
+assert.equal(data.records[0].late_minutes, 15, 'new grace settings do not change a locked record');
+assert.equal(await one('select grace_minutes from public.attendance_periods'),5);
+await admin({action:'save_settings',cycle_anchor:start,default_target_minutes:4560,grace_minutes:5,step_minutes:15,week_alert_minutes:2700});
 await fails(admin({ ...shift, work_date: await at(3) }), /locked/);
 await fails(admin({ action: 'delete_record', id: rec.id, reason: 'x' }), /locked/);
 await fails(admin({ action: 'delete_shift', id: data.shifts[0].id }), /locked/);
@@ -140,7 +153,7 @@ await fails(admin({ action: 'save_settings', cycle_anchor: await at(1), default_
 
 // Staff see only their own published shifts.
 const mine = await pos(12, { action: 'my_hours', offset: -1 });
-assert.equal(mine.shifts.length, 0, 'the other-store shift is still a draft'); assert.equal(mine.records.length, 0);
+assert.equal(mine.shifts.length, 1, 'the other-store shift was published'); assert.equal(mine.records.length, 0);
 await fails(one('select public.admin_attendance($1,$2)', ['staff-11', { action: 'load' }]), /Invalid admin/);
 
 // Browser roles can reach only the two entry points.
@@ -200,4 +213,66 @@ for (const role of ['anon', 'authenticated']) {
   assert.equal((await phone(11)).ok, true);
   await db.exec('reset role');
 }
+// A reminder is cleared only by opening the relevant dates, including later fortnights.
+const far = await day(57);
+const farMonday = await one("select to_char(date_trunc('week',$1::date),'YYYY-MM-DD')", [far]);
+await admin({ ...next, work_date: far });
+const farLoad = () => admin({ action: 'load', date: far });
+let future = (await farLoad()).shifts[0];
+const oldDrafts = { [future.id]: future.updated_at };
+await admin({ ...next, work_date: far, id: future.id, start: '10:00', expected_at: future.updated_at });
+await fails(admin({ ...next, work_date: far, id: future.id, expected_at: future.updated_at }), /shift changed/);
+await fails(admin({ action: 'delete_shift', id: future.id, expected_at: future.updated_at }), /shift changed/);
+await fails(admin({ action: 'publish', store_id: 103, week_start: farMonday, expected_drafts: oldDrafts }), /Drafts changed/);
+future = (await farLoad()).shifts[0];
+await admin({ action: 'publish', store_id: 103, week_start: farMonday, expected_drafts: { [future.id]: future.updated_at } });
+const current = await phone(11);
+assert.ok(current.last_offset >= 4);
+assert.deepEqual(current.unread_offsets, [current.last_offset]);
+assert.equal(await changed(11), true, 'opening this fortnight cannot mark future shifts seen');
+assert.equal((await mail())[0].shifts[0].date, far);
+const remote = await one("select public.my_attendance('staff-11',$1)", [current.last_offset]);
+assert.equal(remote.shifts[0].work_date, far);
+assert.equal(await changed(11), false);
+
+// Copies must respect store closures, leave and actual employment limits.
+await db.exec("delete from public.attendance_shifts; delete from public.attendance_leave; delete from public.attendance_staff_settings");
+const mon = await one("select to_char($1::date+14,'YYYY-MM-DD')", [monday]);
+const plus = n => one("select to_char($1::date+$2::int,'YYYY-MM-DD')", [mon,n]);
+const copy = { action: 'copy_week', store_id: 103, week_start: mon };
+await admin({ ...next, work_date: await plus(-7) });
+await admin({ ...next, work_date: await plus(-6) });
+await fails(admin({ ...copy, week_start: await plus(-1) }), /Monday/);
+await fails(admin({ ...copy, action: 'publish', week_start: await plus(-1) }), /Monday/);
+const leave = { action: 'save_leave', staff_id: 11, work_date: mon, minutes: 240, leave_type: 'personal', expected_at: null };
+await admin(leave);
+await fails(admin(leave), /Leave changed/);
+assert.equal((await admin(copy)).skipped, 2);
+await fails(admin({ ...next, work_date: mon }), /Leave/);
+const onLeave = (await admin({ action:'load', date:mon })).leave[0];
+await admin({ action: 'delete_leave', id:onLeave.id, expected_at:onLeave.updated_at });
+await admin({ action: 'save_staff', staff_id: 11, has_target: true, ends_on: await plus(-1) });
+await fails(admin({ ...next, work_date: mon }), /employment/);
+assert.equal((await admin(copy)).affected, 0);
+await admin({ action: 'save_staff', staff_id: 11, has_target: true });
+assert.equal((await admin(copy)).affected, 1, 'only Monday is open');
+await fails(admin(leave), /already has shifts/);
+await db.exec("update public.staff_directory set active=false where id=11");
+await fails(admin({ ...copy, action:'publish' }), /ineligible/);
+assert.ok((await admin({action:'load', date:mon})).staff.some(x=>x.id===11), 'inactive drafts are visible for removal');
+await db.exec("update public.staff_directory set active=true where id=11");
+
+// Cross-store coverage, one leave deduction, and a timesheet protected against stale edits.
+await admin({ ...next, staff_id:12, work_date:mon, start:'09:00', end:'13:00', break_minutes:0 });
+await fails(admin({ ...next, staff_id:12, store_id:2, work_date:mon, start:'12:45' }), /overlap/);
+await admin({ ...next, staff_id:12, store_id:2, work_date:mon, start:'13:00', end:'17:00', break_minutes:0 });
+await admin({ ...leave, staff_id:12, confirm_leave:true, minutes:60 });
+const planning = (await admin({action:'load', date:mon})).staff.find(s=>s.id===12);
+assert.equal(planning.summary.upcoming, 420);
+assert.equal(planning.published_summary.upcoming, 0);
+const original = (await load()).records[0];
+await admin({ ...record, id: original.id, expected_record: original, reason:'Updated' });
+await fails(admin({ action:'delete_record', id:original.id, expected_record:original, reason:'Stale' }), /times changed/);
+await fails(one('select public.admin_attendance(null,$1)', [{action:'load'}]), /Invalid admin/);
 console.log('Attendance rules passed');
+await db.close();

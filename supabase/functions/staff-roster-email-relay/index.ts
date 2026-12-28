@@ -40,21 +40,23 @@ Deno.serve(async (request) => {
   if (!apiKey || !from) return jsonResponse({ ok: false, message: "Email delivery is unavailable." }, 503);
 
   const link = `${(Deno.env.get("STAFF_PORTAL_URL") || "https://oztechm8.com.au").replace(/\/+$/, "")}/my-roster.html`;
-  const intro = shifts.length ? "Your roster has been published or changed. These are your upcoming shifts:" : "Your roster has changed. You have no upcoming shifts at the moment.";
+  const intro = shifts.length ? "Your roster has been published or changed. These are your upcoming shifts (Brisbane time):" : "Your roster has changed. You have no upcoming shifts at the moment.";
+  const more = payload?.more ? " Open My roster for shifts beyond the first 100." : "";
   const cell = 'style="padding:9px 14px 9px 0;border-bottom:1px solid #e3eaed;vertical-align:top"';
   const rows = shifts.map((shift) => `<tr><td ${cell}><strong>${dayText(String(shift.date))}</strong></td><td ${cell}><strong>${shift.start}–${shift.end}</strong><br>${escapeHtml(String(shift.store || ""))}${shift.note ? `<br>${escapeHtml(String(shift.note))}` : ""}</td></tr>`).join("");
   const html = `<div style="font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;color:#12262b;line-height:1.5">
-  <p>Hi ${escapeHtml(name)},</p><p>${intro}</p>
+  <p>Hi ${escapeHtml(name)},</p><p>${intro}${more}</p>
   <table style="border-collapse:collapse">${rows}</table>
   <p style="margin:24px 0"><a href="${escapeHtml(link)}" style="background:#0b4f58;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">See my roster</a></p>
   <p style="color:#5d7176;font-size:13px">Sign in with your staff email and password. This email replaces earlier roster emails.</p>
 </div>`;
-  const text = [`Hi ${name},`, "", intro, "", ...shifts.map((shift) => `${dayText(String(shift.date))}  ${shift.start}-${shift.end}  ${shift.store || ""}${shift.note ? ` (${shift.note})` : ""}`),
+  const text = [`Hi ${name},`, "", intro + more, "", ...shifts.map((shift) => `${dayText(String(shift.date))}  ${shift.start}-${shift.end}  ${shift.store || ""}${shift.note ? ` (${shift.note})` : ""}`),
     "", `See my roster: ${link}`, "This email replaces earlier roster emails."].join("\n");
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`,
+      ...(payload?.version ? { "Idempotency-Key": `roster-${payload.version}` } : {}) },
     body: JSON.stringify({ from, to: [to], subject: "Your TECHM8 roster", html, text }),
   });
   if (!response.ok) {
