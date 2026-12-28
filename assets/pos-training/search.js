@@ -42,11 +42,11 @@ window.createTrainingSearch = function createTrainingSearch(lessons) {
   }
   const index = lessons.map(lesson => ({
     lesson,
-    title:field([lesson.title,lesson.zh].join(' ')),
+    title:field([lesson.title,lesson.zh,lesson.keywords ? lesson.id : ''].join(' ')),
     category:field(lesson.group.join(' ')),
     rows:lesson.steps.map((step,i)=>({
-      body:field(step.en+' '+step.cn),
-      names:(aliases[lesson.id]?.[i+1] || '').split('|').filter(Boolean).map(field)
+      body:field([step.en,step.cn,...(i===0 && lesson.first ? [...lesson.first,...lesson.stop] : [])].join(' ')),
+      names:((i===0 && lesson.keywords) || aliases[lesson.id]?.[i+1] || '').split('|').filter(Boolean).map(field)
     }))
   }));
 

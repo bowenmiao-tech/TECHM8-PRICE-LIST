@@ -25,14 +25,23 @@ window.initPosTraining = function initPosTraining() {
     return el;
   }
 
-  function chooseCategory(training) {
-    byId('repairGuides').hidden = training;
+  const back = byId('backToIssue');
+  function chooseCategory(training, trouble = false) {
+    byId('repairGuides').hidden = training || trouble;
+    byId('troubleshooting').hidden = !trouble;
+    byId('troubleBtn').setAttribute('aria-pressed', String(trouble));
     byId('training').hidden = !training;
     byId('trainingBtn').setAttribute('aria-pressed', String(training));
-    byId('repairGuidesBtn').setAttribute('aria-pressed', String(!training));
-    if (!training) return video.pause();
+    byId('repairGuidesBtn').setAttribute('aria-pressed', String(!training && !trouble));
+    if (!training) {
+      video.pause();
+      back.hidden = true;
+      if (!trouble) return;
+    }
+    if (lessons && training && !current) select(matches[0] || lessons[0]);
     if (lessons || loading) return;
     loading = true;
+    if (trouble) issues.updateClips();
     status.hidden = false;
     status.textContent = 'Loading lessons…';
     const script = document.createElement('script');
@@ -42,6 +51,7 @@ window.initPosTraining = function initPosTraining() {
       loading = false;
       if (!captures.length) {
         status.textContent = 'No screen recordings are available yet. You can practise with fictional data in DEMO.';
+        issues.updateClips();
         script.remove();
         return;
       }
@@ -50,12 +60,14 @@ window.initPosTraining = function initPosTraining() {
       status.hidden = true;
       byId('trainingLayout').hidden = false;
       localise();
-      select(matches[0] || lessons[0]);
+      issues.updateClips();
+      if (!byId('training').hidden) select(matches[0] || lessons[0]);
     };
     script.onerror = () => {
       loading = false;
       status.replaceChildren('The lesson list could not load. ', node('button','Try again'));
       status.lastChild.onclick = () => chooseCategory(true);
+      issues.updateClips();
       script.remove();
     };
     document.head.append(script);
@@ -89,6 +101,7 @@ window.initPosTraining = function initPosTraining() {
     summary.textContent = !searching ? '' : zh
       ? '找到 ' + matches.length + ' 节课，点击可从相关步骤播放'
       : matches.length + (matches.length===1?' lesson':' lessons') + ' · Select to play from the matching step';
+    issues.suggest(filter.value ? '' : search.value);
     list.replaceChildren();
     let group;
     for (const {lesson,step} of results) {
@@ -146,7 +159,7 @@ window.initPosTraining = function initPosTraining() {
         if (row.top < pane.top || row.bottom > pane.bottom) list.scrollTop += row.top-pane.top-6;
       }
       byId('lessonTitle').focus({preventScroll:true});
-      byId('lessonTitle').scrollIntoView({block:'start'});
+      (back.hidden ? byId('lessonTitle') : back).scrollIntoView({block:'start'});
     }
   }
 
@@ -226,17 +239,40 @@ window.initPosTraining = function initPosTraining() {
     while (i+1 < current.steps.length && current.steps[i+1].at <= video.currentTime) i++;
     highlight(i);
   }
-  language.onchange = () => { zh = language.value==='zh'; if (lessons) localise(); };
+  const guidesReady = Boolean(window.initTroubleshooting && window.posIncidents);
+  byId('troubleBtn').hidden = !guidesReady;
+  const issues = guidesReady ? window.initTroubleshooting({
+    byId, node, time, instruction, getLessons: () => lessons, isLoading: () => loading,
+    open: () => chooseCategory(false,true),
+    watch(lesson,step) {
+      search.value = filter.value = '';
+      renderList();
+      chooseCategory(true);
+      back.hidden = false;
+      select(lesson,true);
+      steps.children[step].click();
+    }
+  }) : {updateClips(){}, suggest(){}, localise(){}};
+  function changeLanguage() {
+    language.value = byId('issueLanguage').value = this.value;
+    zh = language.value==='zh';
+    issues.localise(zh);
+    if (lessons) localise();
+  }
+  language.onchange = byId('issueLanguage').onchange = changeLanguage;
   search.oninput = filter.onchange = renderList;
   search.onkeydown = event => {
     if (event.key==='Enter' && !event.isComposing && search.value.trim()) {
       event.preventDefault();
-      list.querySelector('[data-lesson]')?.click();
+      const result = list.querySelector('[data-lesson]');
+      if (result) result.click();
+      else if (!byId('relatedIssues').hidden) byId('relatedIssues').click();
     }
   };
   previous.onclick = () => select(matches[matches.indexOf(current)-1],true);
   next.onclick = () => select(matches[matches.indexOf(current)+1],true);
-  byId('trainingBtn').onclick = () => chooseCategory(true);
+  byId('trainingBtn').onclick = () => { back.hidden = true; chooseCategory(true); };
+  byId('troubleBtn').onclick = () => chooseCategory(false,true);
   byId('repairGuidesBtn').onclick = () => chooseCategory(false);
   video.ontimeupdate = video.onseeked = syncStep;
   video.onerror = () => {
@@ -248,6 +284,7 @@ window.initPosTraining = function initPosTraining() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
   // The POS hides the tool iframe when returning to a sale without unloading it.
   if (window.location?.hash === '#training') chooseCategory(true);
+  if (guidesReady && window.location?.hash === '#troubleshooting') chooseCategory(false,true);
   if (window.frameElement && window.IntersectionObserver) {
     new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) video.pause();

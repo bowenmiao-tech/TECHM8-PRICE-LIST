@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script src="./supabase-config.js"></script>
   <script src="./staff-auth.js?v=20260904.1"></script>
-  <link rel="stylesheet" href="./assets/pos-training/player.css">
+  <link rel="stylesheet" href="./assets/pos-training/player.css?v=20261228-2">
   <style>
     :root {
       --tm-dark: #163129;
@@ -300,8 +300,39 @@
         <nav class="guide-switch" aria-label="Guide categories">
           <button type="button" id="repairGuidesBtn" aria-controls="repairGuides" aria-pressed="true"><i class="bi bi-tools"></i> Repair guides</button>
           <button type="button" id="trainingBtn" aria-controls="training" aria-pressed="false"><i class="bi bi-play-circle-fill"></i> POS Training</button>
+          <button type="button" id="troubleBtn" aria-controls="troubleshooting" aria-pressed="false"><i class="bi bi-life-preserver"></i> POS Troubleshooting</button>
         </nav>
       </div>
+
+      <section id="troubleshooting" class="training" hidden aria-labelledby="issueHeading">
+        <div class="training-intro">
+          <div>
+            <h2 id="issueHeading">POS Troubleshooting</h2>
+            <p id="issueIntro"></p>
+          </div>
+          <select aria-label="Guide language" id="issueLanguage">
+            <option value="en">English</option>
+            <option value="zh">中文指南</option>
+          </select>
+        </div>
+        <div class="training-layout">
+          <aside class="course-library" aria-label="Troubleshooting guides">
+            <input id="issueSearch" type="search" maxlength="90" enterkeyhint="search" aria-controls="issueList" aria-label="Search issues" autocomplete="off">
+            <div id="issueFilters" role="group" aria-label="Topics"></div>
+            <div id="issueCount" role="status"></div>
+            <div id="issueList"></div>
+          </aside>
+          <article id="issueDetail" aria-labelledby="issueTitle" hidden>
+            <div id="issueLevel"></div>
+            <h3 id="issueTitle" tabindex="-1"></h3>
+            <p id="issueFirst"></p>
+            <ol id="issueSteps"></ol>
+            <div class="issue-note"><strong id="issueWhen"></strong><p id="issueStop"></p></div>
+            <h4 id="clipHeading"></h4>
+            <div id="issueClips"></div>
+          </article>
+        </div>
+      </section>
 
       <section id="training" class="training" hidden aria-label="POS Training">
         <div class="training-intro">
@@ -323,9 +354,11 @@
             <input id="lessonSearch" type="search" maxlength="90" enterkeyhint="search" aria-controls="lessonList" placeholder="Search lessons or steps" aria-label="Search lessons or steps" autocomplete="off">
             <select id="lessonFilter" aria-label="Filter by topic"></select>
             <div id="searchSummary" role="status" hidden></div>
+            <button id="relatedIssues" type="button" hidden></button>
             <div id="lessonList"></div>
           </aside>
           <div class="training-viewer">
+            <button id="backToIssue" type="button" hidden></button>
             <div class="training-heading">
               <h3 id="lessonTitle" tabindex="-1"></h3>
               <div class="lesson-arrows">
@@ -500,8 +533,10 @@
   </div>
 
   <script src="./assets/pos-training/checks.js"></script>
-  <script src="./assets/pos-training/search.js"></script>
-  <script src="./assets/pos-training/player.js"></script>
+  <script src="./assets/pos-training/search.js?v=20261228-2"></script>
+  <script src="./assets/pos-training/incidents.js?v=20261228-2"></script>
+  <script src="./assets/pos-training/troubleshooting.js?v=20261228-2"></script>
+  <script src="./assets/pos-training/player.js?v=20261228-2"></script>
   <script>
     window.Techm8StaffAuth.init({
       rootSelector: '[data-auth-protected]',

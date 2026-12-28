@@ -15,13 +15,13 @@ const cc={mode:'disabled',cues:[],addCue(c){this.cues.push(c)},removeCue(c){this
 video.addTextTrack=()=>cc;
 window.VTTCue=class {constructor(start,end,text){Object.assign(this,{start,end,text})}};
 window.HTMLElement.prototype.scrollIntoView=()=>{};
-for(const id of ['lessonFilter','trainingLanguage']){
+for(const id of ['lessonFilter','trainingLanguage','issueLanguage']){
  Object.defineProperty($(id),'value',{value:id==='lessonFilter'?'':'en',writable:true});
 }
 function Option(name,value){const o=document.createElement('option');o.textContent=name;o.value=value;return o;}
 const ctx=vm.createContext({window,document,Option,console});
 const load=name=>vm.runInContext(fs.readFileSync(path.join(root,'assets/pos-training',name+'.js'),'utf8'),ctx);
-load('checks');load('search');load('player');
+load('checks');load('search');load('incidents');load('troubleshooting');load('player');
 window.initPosTraining();
 assert.equal($('training').hidden,true);
 assert.equal($('repairGuides').hidden,false);
@@ -148,3 +148,92 @@ for(const practice of [true,false]){
   assert.deepEqual(calls,practice?[]:['read','save','clear']);
 }
 console.log('Practice session isolated and regular DEMO persistence preserved');
+
+// Guides must remain read-only. Exercise all routes and timestamp mappings.
+const {posIncidents}=window;
+assert.equal(new Set(posIncidents.map(item=>item.id)).size,22);
+const queryIssue=q=>{$('issueSearch').value=q;$('issueSearch').oninput()};
+const firstIssue=()=>$('issueList').querySelector('[data-case]')?.dataset.case;
+$('troubleBtn').click();
+assert($('training').hidden && $('repairGuides').hidden && !$('troubleshooting').hidden);
+for(const [i,n] of [[1,10],[2,12],[0,22]]) {
+  $('issueFilters').children[i].click();
+  assert.equal($('issueList').children.length,n);
+}
+const lookups=[
+  ['刷卡成功没记录','P01'],['wrong paymnet method','P02'],['double charge','P03'],['检测费抵扣','P04'],
+  ['退定金','P05'],['重发付款链接','P06'],['已付未到账','P07'],['cash card mismatch','P08'],
+  ['钱箱少钱','P09'],['换货退差价','P10'],['返修','R01'],['warrnaty','R02'],['追加维修','R03'],
+  ['paid not collected','R04'],['无法修复','R05'],['不提供密码','R06'],['不开机','R07'],['照片上传失败怎么办','R08'],
+  ['中途取消','R09'],['跨店取机','R10'],['parts already ordered','R11'],['误点Done','R12']
+];
+for(const [q,id] of lookups) {
+  queryIssue(q);
+  assert.equal(firstIssue(),id,q);
+  assert($('issueTitle').textContent.startsWith(id));
+}
+queryIssue('xyz123zz');assert($('issueDetail').hidden);
+$('issueList').querySelector('button').click();assert.equal($('issueList').children.length,22);
+let links=0;
+for (const lang of ['en','zh']) {
+  $('issueLanguage').value=lang;
+  $('issueLanguage').onchange();
+  assert.equal($('trainingLanguage').value,lang);
+  const cn=lang==='zh';
+  for(const item of posIncidents){
+    $('issueList').querySelector('[data-case="'+item.id+'"]').click();
+    assert($('issueTitle').textContent.includes(cn?item.zh:item.title));
+    assert.equal($('issueFirst').textContent,item.first[+cn]);
+    assert.equal($('issueStop').textContent,item.stop[+cn]);
+    assert.equal($('issueSteps').children.length,3);
+    assert.equal($('issueClips').children.length,2);
+    for (const [i,clip] of item.clips.entries()){
+      const [file,n]=clip.split(':');
+      const target=posCourses.find(l=>l.id===file).steps[n-1];
+      const btn=$('issueClips').children[i];
+      assert(btn.textContent.includes(cn?target.cn:target.en));
+      btn.click();
+      assert(!$('training').hidden && $('troubleshooting').hidden && !$('backToIssue').hidden);
+      assert(video.src.endsWith('/'+file+'.webm'));
+      assert.equal(video.currentTime,target.at);
+      assert(!paused);
+      $('backToIssue').click();
+      assert(paused && $('training').hidden && !$('troubleshooting').hidden);
+      assert($('issueTitle').textContent.startsWith(item.id));
+      links++;
+    }
+  }
+}
+$('trainingBtn').click();search('跨店取机');
+assert(!$('relatedIssues').hidden);
+$('lessonSearch').onkeydown({key:'Enter',preventDefault(){}});
+assert.equal(firstIssue(),'R10');
+$('issueClips').children[0].click();$('backToIssue').click();
+assert.equal($('issueSearch').value,'跨店取机');
+assert.equal(firstIssue(),'R10');
+console.log('22 bilingual incident guides, '+links+' related video jumps, search, filters and return path OK');
+
+// Direct entry must display text before the catalogue arrives, including on failure.
+const fresh=parseHTML(fs.readFileSync(path.join(root,'problem-solving.html'),'utf8'));
+const doc=fresh.document;
+const local={location:{hash:'#troubleshooting'},posIncidents,createTrainingSearch:window.createTrainingSearch};
+const isolated=vm.createContext({window:local,document:doc,Option});
+for (const file of ['troubleshooting','player'])
+  vm.runInContext(fs.readFileSync(path.join(root,'assets/pos-training',file+'.js'),'utf8'),isolated);
+const get=id=>doc.getElementById(id);
+get('trainingVideo').pause=()=>{};
+Object.defineProperty(get('lessonFilter'),'value',{value:'',writable:true});
+local.initPosTraining();
+assert.equal(get('troubleshooting').hidden,false);
+assert.equal(get('issueList').children.length,22);
+const catalog=()=>doc.head.querySelector('script[src*="courses.js"]');
+catalog().onerror();
+assert(get('issueFirst').textContent);
+get('issueClips').querySelector('button').click();
+local.posCourses=posCourses;
+catalog().onload();
+assert.equal(get('issueClips').children.length,2);
+assert(!get('trainingVideo').src);
+get('trainingBtn').click();
+assert(get('trainingVideo').src.endsWith('opening.webm'));
+console.log('Direct troubleshooting link, catalogue retry and deferred video load OK');
