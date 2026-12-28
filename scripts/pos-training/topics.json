@@ -1,0 +1,254 @@
+[
+  {
+    "id": "opening",
+    "title": "Open the till and switch staff",
+    "zh": "开班、点备用金与交接",
+    "group": [
+      "Getting started",
+      "开店与接待"
+    ]
+  },
+  {
+    "id": "customer",
+    "title": "Find, add and edit a customer",
+    "zh": "查找、新建与修改客户",
+    "group": [
+      "Getting started",
+      "开店与接待"
+    ]
+  },
+  {
+    "id": "quote",
+    "title": "Give an instant repair quote",
+    "zh": "快速报价与转维修单",
+    "group": [
+      "Getting started",
+      "开店与接待"
+    ]
+  },
+  {
+    "id": "inbox",
+    "title": "Check targets, bookings and alerts",
+    "zh": "目标、评价、预约与通知",
+    "group": [
+      "Getting started",
+      "开店与接待"
+    ]
+  },
+  {
+    "id": "sale",
+    "title": "Sell an accessory and issue a receipt",
+    "zh": "配件销售、刷卡与小票",
+    "group": [
+      "Sales and payments",
+      "销售与收款"
+    ]
+  },
+  {
+    "id": "hold",
+    "title": "Hold, resume and customise a cart",
+    "zh": "挂单、恢复与自定义商品",
+    "group": [
+      "Sales and payments",
+      "销售与收款"
+    ]
+  },
+  {
+    "id": "split",
+    "title": "Take cash or split a payment",
+    "zh": "现金找零与混合收款",
+    "group": [
+      "Sales and payments",
+      "销售与收款"
+    ]
+  },
+  {
+    "id": "deposit",
+    "title": "Take a deposit and find the balance payment",
+    "zh": "收订金与查找补尾款入口",
+    "group": [
+      "Sales and payments",
+      "销售与收款"
+    ]
+  },
+  {
+    "id": "link",
+    "title": "Prepare a payment link and check what is owing",
+    "zh": "准备付款链接与核对余额",
+    "group": [
+      "Sales and payments",
+      "销售与收款"
+    ]
+  },
+  {
+    "id": "intake",
+    "title": "Start a repair and record device details",
+    "zh": "特殊维修、接机与设备登记",
+    "group": [
+      "Repairs",
+      "维修全流程"
+    ]
+  },
+  {
+    "id": "sign",
+    "title": "Inspect the device and review the signature screen",
+    "zh": "验机与签字确认",
+    "group": [
+      "Repairs",
+      "维修全流程"
+    ]
+  },
+  {
+    "id": "board",
+    "title": "Update the board and leave a handover",
+    "zh": "维修看板、备注与交接",
+    "group": [
+      "Repairs",
+      "维修全流程"
+    ]
+  },
+  {
+    "id": "credit",
+    "title": "Add approved work and credit inspection",
+    "zh": "追加维修、授权与检测费抵扣",
+    "group": [
+      "Repairs",
+      "维修全流程"
+    ]
+  },
+  {
+    "id": "pickup",
+    "title": "Keep a paid repair open or finish at pickup",
+    "zh": "已付款工单的待取与结单",
+    "group": [
+      "Repairs",
+      "维修全流程"
+    ]
+  },
+  {
+    "id": "invoice",
+    "title": "Find receipts, payment methods and warranty",
+    "zh": "查单、补打、付款更正与保修",
+    "group": [
+      "Invoices and returns",
+      "发票与售后"
+    ]
+  },
+  {
+    "id": "refund",
+    "title": "Prepare a partial refund",
+    "zh": "部分退货与退款确认",
+    "group": [
+      "Invoices and returns",
+      "发票与售后"
+    ]
+  },
+  {
+    "id": "exchange",
+    "title": "Exchange items and calculate the difference",
+    "zh": "换货与补差价",
+    "group": [
+      "Invoices and returns",
+      "发票与售后"
+    ]
+  },
+  {
+    "id": "buyback",
+    "title": "Record a buyback and check seller ID",
+    "zh": "二手机回收登记与证件核对",
+    "group": [
+      "Used devices",
+      "二手机"
+    ]
+  },
+  {
+    "id": "resale",
+    "title": "Check a ready device and add it to checkout",
+    "zh": "二手机售前核对与结账",
+    "group": [
+      "Used devices",
+      "二手机"
+    ]
+  },
+  {
+    "id": "device-transfer",
+    "title": "Prepare a device transfer between stores",
+    "zh": "二手机跨店调拨",
+    "group": [
+      "Used devices",
+      "二手机"
+    ]
+  },
+  {
+    "id": "dispatch",
+    "title": "Dispatch products to another store",
+    "zh": "配件调拨发货",
+    "group": [
+      "Stock",
+      "库存与调拨"
+    ]
+  },
+  {
+    "id": "receive",
+    "title": "Receive a product transfer in full or in part",
+    "zh": "配件收货、分批与差异",
+    "group": [
+      "Stock",
+      "库存与调拨"
+    ]
+  },
+  {
+    "id": "parts",
+    "title": "Receive screens and count weekly stock",
+    "zh": "屏幕电池收货与周盘点",
+    "group": [
+      "Stock",
+      "库存与调拨"
+    ]
+  },
+  {
+    "id": "stocktake",
+    "title": "Count product stock and exit Stocktake",
+    "zh": "商品盘点与退出盘点模式",
+    "group": [
+      "Stock",
+      "库存与调拨"
+    ]
+  },
+  {
+    "id": "performance",
+    "title": "Read sales and reconcile receipts",
+    "zh": "实收业绩与对账",
+    "group": [
+      "Reports and closing",
+      "报表与关班"
+    ]
+  },
+  {
+    "id": "report",
+    "title": "Complete the daily report",
+    "zh": "日报、耗材与工时",
+    "group": [
+      "Reports and closing",
+      "报表与关班"
+    ]
+  },
+  {
+    "id": "close",
+    "title": "Reconcile the till and close the shift",
+    "zh": "清点钱箱、结算与关班",
+    "group": [
+      "Reports and closing",
+      "报表与关班"
+    ]
+  },
+  {
+    "id": "tools",
+    "title": "Find forms, help and safe practice",
+    "zh": "表格、帮助与安全练习",
+    "group": [
+      "Reports and closing",
+      "报表与关班"
+    ]
+  }
+]

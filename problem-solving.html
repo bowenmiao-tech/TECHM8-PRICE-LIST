@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <script src="./supabase-config.js"></script>
   <script src="./staff-auth.js?v=20260904.1"></script>
+  <link rel="stylesheet" href="./assets/pos-training/player.css">
   <style>
     :root {
       --tm-dark: #163129;
@@ -296,13 +297,56 @@
           <a class="back-link" href="./index.html"><i class="bi bi-arrow-left"></i> Staff Portal</a>
         </div>
         <h1>Problem Solving Guides</h1>
-        <p>
-          Internal reference guides for activation, setup, diagnostics, and common repair support tasks. Each guide is
-          simplified for quick use at the counter or on the bench.
-        </p>
+        <nav class="guide-switch" aria-label="Guide categories">
+          <button type="button" id="repairGuidesBtn" aria-controls="repairGuides" aria-pressed="true"><i class="bi bi-tools"></i> Repair guides</button>
+          <button type="button" id="trainingBtn" aria-controls="training" aria-pressed="false"><i class="bi bi-play-circle-fill"></i> POS Training</button>
+        </nav>
       </div>
 
-      <div class="content">
+      <section id="training" class="training" hidden aria-label="POS Training">
+        <div class="training-intro">
+          <div>
+            <h2>POS Training</h2>
+            <p id="trainingSummary">POS screen recordings with test data. Select a step to jump to it.</p>
+          </div>
+          <div class="training-actions">
+            <select aria-label="Step language" id="trainingLanguage">
+              <option value="en">English</option>
+              <option value="zh">中文步骤</option>
+            </select>
+            <a href="./demo.html?practice=1" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Practice in DEMO</a>
+          </div>
+        </div>
+        <p id="trainingStatus" role="status" hidden></p>
+        <div id="trainingLayout" class="training-layout" hidden>
+          <aside class="course-library" aria-label="Video lessons">
+            <input id="lessonSearch" type="search" maxlength="90" enterkeyhint="search" aria-controls="lessonList" placeholder="Search lessons or steps" aria-label="Search lessons or steps" autocomplete="off">
+            <select id="lessonFilter" aria-label="Filter by topic"></select>
+            <div id="searchSummary" role="status" hidden></div>
+            <div id="lessonList"></div>
+          </aside>
+          <div class="training-viewer">
+            <div class="training-heading">
+              <h3 id="lessonTitle" tabindex="-1"></h3>
+              <div class="lesson-arrows">
+                <button id="previousLesson" type="button" aria-label="Previous lesson">←</button>
+                <button id="nextLesson" type="button" aria-label="Next lesson">→</button>
+              </div>
+            </div>
+            <video id="trainingVideo" controls playsinline muted preload="metadata" aria-labelledby="lessonTitle"></video>
+            <p id="videoError" role="status" hidden></p>
+            <div id="currentInstruction"></div>
+            <details id="lessonCheck">
+              <summary></summary>
+              <p></p>
+              <button type="button"></button>
+            </details>
+            <div id="lessonSteps"></div>
+            <p class="demo-note" id="practiceNote">Use fictional details in DEMO. Practise a cable sale, customer edit or repair note. Payments are simulated. Online services, uploads, transfers and printing are disabled.</p>
+          </div>
+        </div>
+      </section>
+      <div class="content" id="repairGuides">
         <h2 class="section-title">Guide Library</h2>
         <p class="section-subtitle">
           Open a guide to see step-by-step instructions, screenshots, and quick actions.
@@ -455,12 +499,15 @@
     </div>
   </div>
 
+  <script src="./assets/pos-training/checks.js"></script>
+  <script src="./assets/pos-training/search.js"></script>
+  <script src="./assets/pos-training/player.js"></script>
   <script>
     window.Techm8StaffAuth.init({
       rootSelector: '[data-auth-protected]',
       title: 'Problem Solving Access',
       subtitle: 'Enter the staff password to open problem solving guides.'
-    });
+    }).then(ready => { if (ready) window.initPosTraining(); });
   </script>
 </body>
 </html>

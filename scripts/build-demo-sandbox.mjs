@@ -14,7 +14,8 @@ page=page.replace(/<script src="\.\/([^"?]+)[^"]*"><\/script>/g,(_,name)=>{
 page=page.replace(/<link rel="stylesheet" href="\.\/([^"?]+)[^"]*">/g,(_,name)=>'<style>'+read(name)+'</style>');
 const font=fs.readFileSync(path.join(root,'sandbox/vendor/bootstrap-icons.woff2')).toString('base64');
 const icons=read('sandbox/vendor/bootstrap-icons.min.css').replace(/@font-face\{[^}]*\}/,()=>`@font-face{font-display:swap;font-family:bootstrap-icons;src:url(data:font/woff2;base64,${font}) format("woff2")}`);
-page=page.replace('</head>','<style>'+icons+'</style></head>');
+// Inlined receipt scripts contain their own </head>. Insert icons in the document itself.
+page=page.replace('<meta name="viewport"',()=>'<style>'+icons+'</style><meta name="viewport"');
 page=page.replaceAll('https://abkjbhmifswfexpjkval.supabase.co','https://demo.invalid').replaceAll('https://fwlronvmgqzkleofriis.supabase.co','https://demo.invalid');
 page=page.replace('<meta charset="UTF-8">',`<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`);
 page=page.replace('    const localDashboardTestMode =',read('sandbox/boot.js')+'\n    const localDashboardTestMode =');
@@ -32,19 +33,23 @@ const html=`<!doctype html>
 const KEY='techm8_demo_sandbox_v1';
 const frame=document.getElementById('demo');
 const status=document.getElementById('status');
+const practice=new URLSearchParams(location.search).get('practice')==='1';
 let snapshot={};
-try{snapshot=JSON.parse(localStorage.getItem(KEY)||'{}');}catch{status.textContent='Local storage unavailable — session only';}
+if(practice){
+  document.querySelector('header a').remove();
+  status.textContent='Practice only · Refresh to reset · Close this tab to return to training';
+}else try{snapshot=JSON.parse(localStorage.getItem(KEY)||'{}');}catch{status.textContent='Local storage unavailable — session only';}
 if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))snapshot={};
 const template=${template};
 function mount(){const data=JSON.stringify(snapshot).replace(/</g,'\\u003c');frame.srcdoc=template.replace('__DEMO_SNAPSHOT_PAYLOAD__',()=>data);}
 window.addEventListener('message',event=>{
-  if(event.source!==frame.contentWindow||event.origin!=='null')return;
+  if(practice||event.source!==frame.contentWindow||event.origin!=='null')return;
   if(event.data?.type==='techm8-demo-save'&&event.data.values&&typeof event.data.values==='object'&&!Array.isArray(event.data.values)){
     const encoded=JSON.stringify(event.data.values);if(encoded.length>5000000){status.textContent='DEMO data too large — changes are session only';return;}
     snapshot=event.data.values;try{localStorage.setItem(KEY,encoded);status.textContent='Saved on this browser only';}catch{status.textContent='Storage full/unavailable — session only';}
   }
 });
-document.getElementById('reset').onclick=()=>{if(!confirm('Reset only this browser’s DEMO data? Real POS data stays unchanged.'))return;snapshot={};try{localStorage.removeItem(KEY);}catch{}mount();};
+document.getElementById('reset').onclick=()=>{if(practice){mount();return;}if(!confirm('Reset only this browser’s DEMO data? Real POS data stays unchanged.'))return;snapshot={};try{localStorage.removeItem(KEY);}catch{}mount();};
 mount();
 </script></body></html>`;
 fs.writeFileSync(path.join(root,'demo.html'),html);
