@@ -22,6 +22,7 @@ const { chromium } = require('playwright');
       const POS_STOCK_TRANSFERS_ENDPOINT = 'https://test.invalid/website';
       const POS_SALES_ORDERS_ENDPOINT = 'https://test.invalid/payments';
       const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+      const money = n => '$' + Number(n).toFixed(2);
       const formatDateTime = value => value;
       const invoiceNumberText = row => row.invoice_number;
       const paymentNoticeSummary = () => ({ title: 'Deposit paid', line: '$20 paid' });
@@ -60,6 +61,7 @@ const { chromium } = require('playwright');
         if (data?.action === 'read-status') return response({ read_keys: [...readByStaff[token]], completed_keys: [...completedKeys] });
         if (data?.action === 'complete-booking') bookingDue = false;
         return response({
+          orders: window.pickups || [],
           bookings: bookingDue ? [{ booking_code: 'B-1', device_model: 'Galaxy', customer_name: '<img src=x>',
             phone: '0400000000', issue_description: 'Broken screen', created_at: now }] : [],
           transfers: [
@@ -128,6 +130,22 @@ const { chromium } = require('playwright');
     await page.waitForFunction(()=>window.ack && !notificationSnapshot.loading);
     assert.deepEqual(await page.evaluate(()=>window.ack),{session_token:'alice',target_store_code:'parkridge',target_transfer_code:'DTR-1'});
     assert.equal(await rows.filter({hasText:'Sold by Sam'}).count(),0);
+    await page.evaluate(async () => {
+      window.pickups = [{store_slug:'park-ridge', order_code:'TM8-1', customer_name:'Test', total_amount:32,
+        payment_status:'unpaid', fulfillment_status:'new', created_at:now, order_items:[{product_name:'<img src=x> Case',quantity:2}]},
+        {store_slug:'north-lakes',order_code:'TM8-2'}];
+      await refreshPosNotifications();
+    });
+    assert.equal(await rows.filter({hasText:'Website order'}).count(),1);
+    await page.locator('[data-notification-open="website-order:TM8-1"]').click();
+    await page.getByText('Case × 2',{exact:false}).waitFor();
+    assert.equal(await page.locator('#posNotificationContent img').count(),0);
+    assert.equal(await page.evaluate(()=>readByStaff.alice.has('website-order:TM8-1')),true);
+    assert.equal(await page.evaluate(()=>readByStaff.bob.has('website-order:TM8-1')),false);
+    await page.locator('[data-notification-complete="website-order:TM8-1"]').click();
+    await page.waitForFunction(()=>completedKeys.has('website-order:TM8-1') && !notificationSnapshot.loading);
+    await page.evaluate(async()=>{staffToken='bob'; await refreshPosNotifications();});
+    assert.equal(await page.evaluate(()=>notificationSnapshot.rows.some(row=>row.type==='website-order')),false);
     assert.deepEqual(errors, []);
     console.log('PASS: scoped notifications, personal read state, shared booking completion, and Tracker routing');
   } finally {

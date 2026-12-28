@@ -29504,6 +29504,12 @@
       const add = (type, id, title, description, date, record) => {
         rows.push({ key: type === 'device-sale' ? `device-transfer:sale-${id}` : `${type}:${id}`, type, id, title, description, date, record });
       };
+      for (const order of website.orders || []) {
+        if (order.store_slug !== storeSlug) continue;
+        add('website-order', order.order_code, 'Website order · Store pickup',
+          [order.order_code, order.customer_name, money(order.total_amount), order.payment_status.replaceAll('_', ' ')]
+            .filter(Boolean).join(' · '), order.created_at, order);
+      }
       for (const booking of website.bookings || []) {
         add('booking', booking.booking_code, 'Website repair request',
           [booking.booking_code, booking.customer_name, booking.device_model].join(' · '), booking.created_at, booking);
@@ -29540,8 +29546,9 @@
         add('tracker', `${week}:${reset}`, 'Weekly Tracker ready', `Week of ${week}`, `${week}T00:00:00+10:00`, null);
       }
 
-      const sourceTypes = [['booking', 'stock-transfer'], ['payment'], ['device-transfer'], ['listing', 'tracker', 'device-sale']];
+      const sourceTypes = [['booking', 'website-order', 'stock-transfer'], ['payment'], ['device-transfer'], ['listing', 'tracker', 'device-sale']];
       const failures = new Set(results.flatMap((result, index) => result.status === 'rejected' ? sourceTypes[index] : []));
+      if (website.orders_unavailable) failures.add('website-order');
       rows.push(...notificationSnapshot.rows.filter(row => failures.has(row.type)));
       let read = notificationSnapshot.read;
       let readFailed = false;
@@ -29580,6 +29587,24 @@
           <p>${escapeHtml(row.description)}</p>
           <p>Transfer ${escapeHtml(row.id)} to ${escapeHtml(row.record.to_store_name)}</p>
           <button type="button" class="repair-action primary" data-notification-complete="${escapeHtml(row.key)}">Acknowledge</button>
+        </div>`;
+        return;
+      }
+      if (row.type === 'website-order') {
+        const order = row.record;
+        const items = (order.order_items || []).map(item => item.product_name + ' × ' + item.quantity);
+        notificationDialog.dataset.detail = row.key;
+        notificationContent.innerHTML = `<div class="pos-notification-booking">
+          <button type="button" class="repair-action" data-notification-back>Back to notifications</button>
+          <h3>${escapeHtml(order.order_code)} · ${escapeHtml(order.customer_name)}</h3>
+          <dl>${[
+            ['Pickup items', items.join(' · ')], ['Order total', money(order.total_amount)],
+            ['Payment', order.payment_status.replaceAll('_', ' ')],
+            ['Pickup status', order.fulfillment_status.replaceAll('_', ' ')],
+            ['Phone', order.phone], ['Email', order.email], ['Preferred contact', order.preferred_contact_method]
+          ].map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value || '—')}</dd>`).join('')}</dl>
+          <p>Marking handled dismisses this alert for the store. It does not change the order or payment.</p>
+          <button type="button" class="repair-action primary" data-notification-complete="${escapeHtml(row.key)}">Mark handled</button>
         </div>`;
         return;
       }

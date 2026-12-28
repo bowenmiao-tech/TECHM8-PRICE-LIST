@@ -254,7 +254,8 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
     session_token: sessionToken,
     target_store_code: url.searchParams.get("store_code") || "",
   }, request);
-  if (access.allowed !== true || !access.staff_id) {
+  if (access.allowed !== true || typeof access.staff_id !== "number" ||
+      !Number.isSafeInteger(access.staff_id) || access.staff_id < 0 || !access.store_code) {
     return jsonResponse({ ok: false, message: "Store access denied." }, 403);
   }
   const code = String(access.store_code);
@@ -262,10 +263,15 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
   const admin = productAdminClient();
   const receipts = () => admin.from("pos_notification_reads");
   const bookings = () => admin.from("repair_bookings");
+  const pickupOrders = (fields: string) => admin.from("orders").select(fields)
+    .eq("store_slug", storeSlug).eq("source", "website").eq("fulfillment_method", "pickup")
+    .in("status", ["submitted", "confirmed", "packed"])
+    .in("fulfillment_status", ["new", "queued", "packed", "ready_for_pickup"])
+    .in("payment_status", ["unpaid", "paid", "not_required", "partially_refunded"]);
   const completions = () => admin.from("pos_notification_completions");
 
   if (request.method === "GET") {
-    const [bookingResult, transferResult] = await Promise.all([
+    const [bookingResult, transferResult, orderResult] = await Promise.all([
       bookings().select(bookingFields).eq("store_slug", storeSlug)
         .not("status", "in", "(completed,cancelled)").order("created_at", { ascending: false }).limit(200),
       admin.rpc("list_pos_stock_transfers", {
@@ -274,12 +280,17 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
         target_search_query: "",
         target_limit: 200,
       }),
+      pickupOrders("store_slug,order_code,customer_name,phone,email,preferred_contact_method,total_amount,payment_status,fulfillment_status,created_at,order_items(product_name,quantity)")
+        .order("created_at", { ascending: false }).limit(200),
     ]);
+    if (orderResult.error) console.error("Pickup notifications unavailable", orderResult.error.code);
     if (bookingResult.error) throw bookingResult.error;
     if (transferResult.error) throw transferResult.error;
     const transfers = Array.isArray(transferResult.data) ? transferResult.data as JsonRecord[] : [];
     return jsonResponse({
       ok: true,
+      orders: orderResult.data || [],
+      orders_unavailable: Boolean(orderResult.error),
       bookings: bookingResult.data || [],
       transfers: transfers.filter(transfer => transfer.destination_store_slug === storeSlug),
     });
@@ -287,7 +298,7 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
 
   const body = await request.json() as JsonRecord;
   const validKey = (key: unknown): key is string => typeof key === "string" &&
-    /^(booking|payment|stock-transfer|device-transfer|listing|tracker):[a-zA-Z0-9:_-]{1,120}$/.test(key);
+    /^(booking|website-order|payment|stock-transfer|device-transfer|listing|tracker):[a-zA-Z0-9:_-]{1,120}$/.test(key);
 
   if (body.action === "read-status" && Array.isArray(body.keys)) {
     const keys = [...new Set(body.keys.filter(validKey))].slice(0, 1200);
@@ -309,8 +320,16 @@ async function handleNotifications(request: Request, sessionToken: string, url: 
     return jsonResponse({ ok: true, read_keys: readKeys, completed_keys: completedKeys });
   }
 
+  if ((body.action === "mark-read" || body.action === "complete-task") &&
+      validKey(body.key) && body.key.startsWith("website-order:")) {
+    const { data, error } = await pickupOrders("order_code")
+      .eq("order_code", body.key.slice("website-order:".length)).maybeSingle();
+    if (error) throw error;
+    if (!data) return jsonResponse({ ok: false, message: "Pickup order unavailable. Refresh notifications." }, 404);
+  }
+
   if (body.action === "complete-task" && validKey(body.key) &&
-      /^(stock-transfer|device-transfer|listing|tracker):/.test(body.key)) {
+      /^(website-order|stock-transfer|device-transfer|listing|tracker):/.test(body.key)) {
     const { error } = await completions().upsert({
       store_slug: storeSlug, notification_key: body.key, completed_by: access.staff_id,
     }, { onConflict: "store_slug,notification_key", ignoreDuplicates: true });
