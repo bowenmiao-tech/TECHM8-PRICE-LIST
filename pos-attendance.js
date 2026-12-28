@@ -4,6 +4,7 @@
 window.Techm8Attendance = (() => {
   const DEVICE_KEY = 'techm8_attendance_device', LOCK_KEY = 'techm8_attendance_lock', STORES_KEY = 'techm8_attendance_stores';
   let current = null, currentKey = '', busy = 0, failed = false, skipped = '', lockTimer = 0, lockInfo = null, lastRefresh = 0, dismiss = null, loginRun = null;
+  const rosterChanged = () => tracked() && current.me.roster_changed;
   let teamButton, banner, dialog, lockDialog;
 
   const auth = () => window.Techm8StaffAuth;
@@ -41,6 +42,9 @@ window.Techm8Attendance = (() => {
   function paint() {
     if (!teamButton) return;
     teamButton.hidden = !tracked();
+    teamButton.classList.toggle('att-new', Boolean(rosterChanged()));
+    teamButton.title = rosterChanged() ? 'Work times: your roster changed' : 'Work times';
+    teamButton.setAttribute('aria-label', teamButton.title);
     banner.hidden = !(failed && state.selectedStaffName);
   }
 
@@ -53,7 +57,7 @@ window.Techm8Attendance = (() => {
 .att-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid #e6edf0}.att-row span:last-child{text-align:right}.att-error{color:#b93a2e;font-weight:650;min-height:20px;margin:8px 0}.att-dialog input,.att-dialog select{width:100%;min-height:46px;padding:0 12px;border:1px solid #c4d1d7;border-radius:10px;background:#fff;color:inherit;font:inherit;font-size:16px}
 .att-dialog label{display:grid;gap:6px;font-weight:600}.att-dialog input.att-pin{text-align:center;font-size:26px;letter-spacing:.4em}.att-foot{display:flex;gap:8px;justify-content:space-between;margin-top:14px}
 .att-lock{width:100vw;height:100vh;max-width:none;max-height:none;border-radius:0;background:#0b3b33;color:#fff;padding:24px}.att-lock[open]{display:grid;place-items:center}.att-lock form{width:min(360px,100%);display:grid;gap:14px;text-align:center}.att-lock p{color:#cfe3dd;margin:0}.att-lock .att-timer{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}.att-lock input{color:#10202d}.att-lock .att-error{color:#ffc9c2;margin:0}.att-lock button.primary{background:#fff;color:#0b3b33;border-color:#fff}.att-lock button.quiet{background:none;color:#fff;border-color:#5f8d83}
-.att-banner{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9000;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:10px;background:#fff4dc;color:#5e3d00;box-shadow:0 8px 30px #10202d44;font-weight:600}.att-banner[hidden]{display:none}.att-banner button{min-height:36px;padding:0 12px;border:1px solid #c79a42;border-radius:8px;background:#fff;font:inherit;cursor:pointer}`;
+.att-new{position:relative}.att-new::after{content:'';position:absolute;top:7px;right:7px;width:11px;height:11px;border-radius:50%;background:#d9402f;border:2px solid #fff}.att-banner{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9000;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:10px;background:#fff4dc;color:#5e3d00;box-shadow:0 8px 30px #10202d44;font-weight:600}.att-banner[hidden]{display:none}.att-banner button{min-height:36px;padding:0 12px;border:1px solid #c79a42;border-radius:8px;background:#fff;font:inherit;cursor:pointer}`;
     document.head.append(style);
     dialog = document.createElement('dialog'); dialog.className = 'att-dialog';
     lockDialog = document.createElement('dialog'); lockDialog.className = 'att-dialog att-lock';
@@ -128,7 +132,7 @@ window.Techm8Attendance = (() => {
       if (result.ok === false) throw new Error(result.message);
       failed = false;
       skipped = result.declined ? keyOf(scope) : '';
-      if (result.event === 'clock_in') showToast(`${staffName} started work at ${clock(result.now)}.${result.me.late_minutes ? ` Late ${result.me.late_minutes} minutes.` : ''}`);
+      if (result.event === 'clock_in') showToast(`${staffName} started work at ${clock(result.now)}.${result.me.late_minutes ? ` Late ${result.me.late_minutes} minutes.` : ''}${rosterChanged() ? ' Your roster changed: open Work times.' : ''}`);
       if (result.event === 'break_end') showToast(`Welcome back. Break: ${result.me.break_minutes} minutes today.`);
       if (result.event === 'resume') showToast('Work resumed.');
     } catch (error) {
@@ -315,7 +319,7 @@ window.Techm8Attendance = (() => {
         ${list.map((item, i) => `<div class="att-row"><span>${esc(item.name)}${i ? '' : ' (you)'}</span><span>${STATES[item.state]}</span></div>`).join('')}
         <form style="display:grid;gap:10px;margin-top:16px"><label>Colleague<select required><option value="">Choose…</option>${current.team.map(item => `<option>${esc(item.name)}</option>`).join('')}</select></label>
         <label>Their PIN<input class="att-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required></label><div class="att-stack" style="grid-template-columns:1fr 1fr" data-actions></div></form>
-        <div class="att-error" role="alert">${esc(message)}</div><div class="att-foot"><button type="button" data-hours>My hours</button><button type="button" data-close>Close</button></div>`;
+        <div class="att-error" role="alert">${esc(message)}</div><div class="att-foot"><button type="button" data-hours class="${rosterChanged() ? 'primary' : ''}">${rosterChanged() ? 'See my new roster' : 'My roster and hours'}</button><button type="button" data-close>Close</button></div>`;
       const form = dialog.querySelector('form'), select = form.querySelector('select'), actions = form.querySelector('[data-actions]');
       select.onchange = () => {
         const who = current.team.find(item => item.name === select.value);
@@ -346,15 +350,17 @@ window.Techm8Attendance = (() => {
   }
 
   async function openHours(offset) {
-    dialog.innerHTML = '<h2>My hours</h2><p>Loading…</p><div class="att-foot"><button type="button" onclick="this.closest(\'dialog\').close()">Close</button></div>';
+    dialog.innerHTML = '<h2>My roster and hours</h2><p>Loading…</p><div class="att-foot"><button type="button" onclick="this.closest(\'dialog\').close()">Close</button></div>';
     if (!dialog.open) dialog.showModal();
     let result;
     try { result = await call(here(), 'my_hours', { offset }); }
     catch (error) { dialog.querySelector('p').textContent = error.message; return; }
+    if (current?.me) current.me.roster_changed = false; // the server marks it seen when it is opened
+    paint();
     const day = iso => new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
     const end = new Date(Date.parse(result.start + 'T00:00:00Z') + 13 * 864e5).toISOString().slice(0, 10), s = result.summary;
     const days = [...new Set([...result.shifts, ...result.records, ...result.leave].map(item => item.work_date))].sort();
-    dialog.innerHTML = `<h2>My hours</h2><p>${day(result.start)} – ${day(end)}</p>
+    dialog.innerHTML = `<h2>My roster and hours</h2><p>${day(result.start)} – ${day(end)}</p>
       <div class="att-row"><strong>Worked</strong><strong>${hm(s.actual)}</strong></div>${s.leave ? `<div class="att-row"><span>Paid leave</span><span>${hm(s.leave)}</span></div>` : ''}
       <div class="att-row"><span>Published roster</span><span>${hm(s.rostered)}</span></div>${s.target === null ? '' : `<div class="att-row"><span>Target</span><span>${hm(s.target)}</span></div>`}
       ${s.late_count ? `<div class="att-row"><span>Late</span><span>${s.late_count}× · ${s.late_minutes} minutes</span></div>` : ''}<h3 style="margin:18px 0 0;font-size:16px">Days</h3>

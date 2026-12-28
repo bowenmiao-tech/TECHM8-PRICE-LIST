@@ -13,6 +13,27 @@ const db = await PGlite.create();
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 await db.exec(read('tests/fixtures/attendance-base.sql'));
 await db.exec(read('supabase/migrations/20261228090000_add_staff_attendance.sql'));
+await db.exec(read('supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
+
+// The two email functions run for real; only the mail provider is replaced, so nothing is ever sent.
+const letters = [], handlers = {}, realFetch = globalThis.fetch;
+let mailDown = false;
+const secrets = { SUPABASE_URL: 'https://staff.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', STAFF_RESET_RELAY_SECRET: 's', RESEND_API_KEY: 'k', STAFF_RESET_FROM: 'TECHM8 <x@example.invalid>' };
+globalThis.fetch = async (url, options = {}) => {
+  url = String(url);
+  if (url.includes('/rest/v1/rpc/')) {
+    const name = url.split('/').pop(), body = JSON.parse(options.body), keys = Object.keys(body);
+    try { return Response.json(await one(`select public.${name}(${keys.map((key, i) => `${key} => $${i + 1}`)})`, Object.values(body)) || null); }
+    catch (error) { return Response.json({ message: error.message }, { status: 400 }); }
+  }
+  if (url.endsWith('/staff-roster-email-relay')) return handlers['staff-roster-email-relay'](new Request(url, options));
+  if (url === 'https://api.resend.com/emails') { if (mailDown) return new Response('down', { status: 500 }); letters.push(JSON.parse(options.body)); return Response.json({ id: '1' }); }
+  return realFetch(url, options);
+};
+for (const name of ['attendance-roster-email', 'staff-roster-email-relay']) {
+  globalThis.Deno = { env: { get: key => secrets[key] }, serve: handler => { handlers[name] = handler; } };
+  await import(pathToFileURL(path.join(root, `supabase/functions/${name}/index.ts`)));
+}
 const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
 const today = await one(`select to_char(public.attendance_today(),'YYYY-MM-DD')`);
 
@@ -37,6 +58,7 @@ async function rpc(name, body) {
     case 'verify_staff_store_access': return { ok: true, allowed: true };
     case 'get_daily_report_setup': { const p = await profile(id); return { ok: true, stores: [], staff: [{ id, display_name: p.staff_name, email: p.staff_email, assigned_stores: [{ store_code: 'booval', store_name: 'Booval', is_primary: true }] }] }; }
     case 'verify_staff_pin': return one('select public.verify_staff_pin($1,$2,$3)', [body.session_token, body.target_staff_name, body.input_pin]);
+    case 'my_attendance': return one('select public.my_attendance($1,$2)', [body.session_token, body.period_offset]);
     case 'pos_attendance': if (attendanceDown) throw new Error('Attendance offline'); return one('select public.pos_attendance($1,$2)', [body.session_token, body.payload]);
     case 'admin_attendance': return one('select public.admin_attendance($1,$2)', [body.session_token, body.payload]);
     case 'pos_daily_close':
@@ -55,6 +77,10 @@ async function newContext() {
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       try { return await route.fulfill({ json: await rpc(url.pathname.split('/').pop(), request.postDataJSON()) ?? {}, headers }); }
       catch (error) { return route.fulfill({ status: 400, json: { message: error.message }, headers }); }
+    }
+    if (url.pathname.endsWith('/attendance-roster-email')) {
+      const answer = await handlers['attendance-roster-email'](new Request(request.url(), { method: 'POST', headers: { 'x-admin-session': request.headers()['x-admin-session'] || '' }, body: '{}' }));
+      return route.fulfill({ status: answer.status, json: await answer.json(), headers });
     }
     if (url.pathname.endsWith('/pos-shared-state')) {
       const isShift = url.searchParams.get('resource') === 'shift' || request.postDataJSON()?.resource === 'shift';
@@ -79,11 +105,25 @@ try {
   await admin.locator('.roster').waitFor();
   assert.equal(await admin.locator('#storeSelect option:checked').textContent(), 'Booval');
   await admin.locator(`[data-cell="11|${today}"]`).click();
+  const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
+  assert.equal(await admin.locator('dialog [name=start]').inputValue(), weekday ? '09:00' : '10:00');
+  assert.equal(await admin.locator('dialog [name=end]').inputValue(), weekday === 4 ? '18:00' : weekday === 6 || !weekday ? '16:00' : '17:00');
+  await shot(admin, 'admin-default.png');
   await admin.locator('dialog [name=start]').fill('00:00'); await admin.locator('dialog [name=end]').fill('23:59');
   await admin.locator('dialog [type=submit]').click();
   await admin.locator('.chip.draft').waitFor();
+  mailDown = true;
   await admin.locator('[data-publish]').click();
+  await admin.getByText('Roster changed but not emailed yet: Alex Test.').waitFor();
+  mailDown = false;
+  await admin.locator('[data-email]').click();
+  await admin.locator('[data-email]').waitFor({ state: 'detached' });
   await admin.locator('.chip:not(.draft)').waitFor();
+  assert.equal(letters.length, 1); assert.deepEqual(letters[0].to, ['alex@example.invalid']);
+  assert.match(letters[0].html, /00:00–23:59/); assert.match(letters[0].text, /my-roster\.html/);
+  assert.equal((await handlers['staff-roster-email-relay'](new Request('https://x.invalid/', { method: 'POST', body: '{}' }))).status, 401);
+  assert.equal((await handlers['attendance-roster-email'](new Request('https://x.invalid/', { method: 'POST', headers: { 'x-admin-session': 'staff-11' } }))).status, 401);
+  if (process.env.SHOTS) { const letter = await browser.newPage({ viewport: { width: 420, height: 520 } }); await letter.setContent(letters[0].html); await shot(letter, 'email.png'); await letter.close(); }
   await shot(admin, 'admin-roster.png');
 
   // ---- POS: login starts work ----
@@ -98,7 +138,8 @@ try {
   assert.equal(await stateOf(11), 'working');
   await pos.locator('#attendanceBtn').waitFor();
   await pos.reload();
-  await pos.locator('#attendanceBtn').waitFor();
+  await pos.locator('#attendanceBtn.att-new').waitFor();
+  await shot(pos, 'pos-new.png');
   assert.equal(await pos.locator('#posStaffModal.show').count(), 0, 'a refresh while working needs no PIN');
 
   // ---- Colleague starts without changing the operator ----
@@ -112,8 +153,9 @@ try {
   await pos.locator('.att-row', { hasText: 'Blair Test' }).getByText('Working').waitFor();
   await shot(pos, 'pos-team.png');
   assert.equal(await pos.evaluate(() => state.selectedStaffName), 'Alex Test');
-  await pos.getByRole('button', { name: 'My hours' }).click();
+  await pos.getByRole('button', { name: 'See my new roster' }).click();
   await pos.getByText('Published roster').waitFor();
+  await pos.locator('#attendanceBtn:not(.att-new)').waitFor();
   await shot(pos, 'pos-hours.png');
   await pos.locator('.att-dialog [data-close]').click();
 
@@ -208,6 +250,28 @@ try {
   await admin.getByText('Approved', { exact: true }).waitFor();
   await admin.getByText('Forgot to finish').waitFor();
   await shot(admin, 'admin-settings.png');
+
+  await admin.locator('tr', { hasText: 'Booval' }).locator('[data-hours]').click();
+  await admin.locator('dialog [data-day="7"] input').first().fill(''); await admin.locator('dialog [type=submit]').click();
+  await admin.getByText('Check the times for Sunday.').waitFor();
+  await admin.locator('dialog [data-day="7"] input').last().fill(''); await shot(admin, 'admin-hours.png');
+  await admin.locator('dialog [type=submit]').click();
+  await admin.locator('dialog:not([open])').waitFor({ state: 'attached' });
+  assert.equal(await one('select count(*)::int from public.attendance_store_hours where store_id=103'), 6);
+
+  // ---- Phone page ----
+  const phoneContext = await newContext();
+  await phoneContext.addInitScript(() => { for (const s of [localStorage, sessionStorage]) s.setItem('techm8_staff_session_token', 'staff-11'); });
+  const phone = watchErrors(await phoneContext.newPage());
+  await phone.setViewportSize({ width: 390, height: 844 });
+  await phone.goto(`${base}/my-roster.html`);
+  await phone.locator('.day.today .time').waitFor();
+  assert.equal(await phone.locator('.day.today .time').textContent(), '00:00–23:59');
+  await shot(phone, 'phone.png');
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await phone.locator('[data-move="1"]').click();
+  await phone.locator('.day.today').waitFor({ state: 'detached' });
+  assert.equal(await phone.locator('[data-move="1"]').isDisabled(), true);
 
   assert.deepEqual(errors, []);
   console.log('Attendance browser flow passed');

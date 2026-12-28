@@ -8,6 +8,7 @@ const db = await PGlite.create();
 const read = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 await db.exec(read('./fixtures/attendance-base.sql'));
 await db.exec(read('../supabase/migrations/20261228090000_add_staff_attendance.sql'));
+await db.exec(read('../supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
 const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
 const pos = (who, payload) => one('select public.pos_attendance($1,$2)', [`staff-${who}`, { store_code: 'booval', device_token: 'd'.repeat(32), ...payload }]);
 const admin = payload => one('select public.admin_attendance($1,$2)', ['admin', payload]);
@@ -151,4 +152,52 @@ for (const role of ['anon', 'authenticated']) {
   await db.exec('reset role');
 }
 assert.ok((await load()).audit.some(x => x.reason === 'mistake' && x.before_data));
+
+// Opening hours are the default shift, and only complete days are stored.
+const booval = async () => (await load()).stores.find(x => x.code === 'booval').hours;
+assert.deepEqual((await booval())[4], { open: '09:00', close: '18:00' }); assert.deepEqual((await booval())[7], { open: '10:00', close: '16:00' });
+await admin({ action: 'save_hours', store_id: 103, hours: { 1: { open: '08:30', close: '17:00' } } });
+assert.deepEqual(await booval(), { 1: { open: '08:30', close: '17:00' } });
+await fails(admin({ action: 'save_hours', store_id: 103, hours: { 1: { open: '17:00', close: '09:00' } } }), /check/);
+assert.deepEqual(await booval(), { 1: { open: '08:30', close: '17:00' } });
+
+// Notices: drafts and past shifts are silent; publishing, changing and removing an upcoming shift are not.
+await db.exec('delete from public.attendance_shifts; delete from public.attendance_roster_notices');
+const mail = () => one('select public.attendance_roster_mail($1)', ['admin']);
+const mailed = person => db.query('select public.attendance_roster_mailed($1,$2,$3)', ['admin', person.staff_id, person.changed_at]);
+const phone = who => one('select public.my_attendance($1,0)', [`staff-${who}`]);
+const changed = async who => (await pos(who, { action: 'status' })).me.roster_changed;
+const next = { action: 'save_shift', staff_id: 11, store_id: 103, work_date: today, start: '09:00', end: '17:00', break_minutes: 30, note: 'Keys' };
+await admin(next);
+await db.exec(`insert into public.attendance_shifts(staff_id,store_id,work_date,start_time,end_time,published) values (12,103,public.attendance_today()-1,'09:00','17:00',true)`);
+assert.deepEqual(await mail(), []); assert.equal(await changed(11), false);
+const monday = await one(`select to_char(date_trunc('week',public.attendance_today()),'YYYY-MM-DD')`);
+await admin({ action: 'publish', store_id: 103, week_start: monday });
+assert.deepEqual((await load()).pending_email, ['Alex Test']); assert.equal(await changed(11), true); assert.equal(await changed(12), false);
+let [letter] = await mail();
+assert.deepEqual(letter.shifts, [{ date: today, start: '09:00', end: '17:00', break_minutes: 30, store: 'Booval', note: 'Keys' }]);
+const live = { id: await one('select id from public.attendance_shifts where staff_id=11') };
+await admin({ ...next, id: live.id, start: '10:00' });
+await mailed(letter);
+assert.equal((await mail()).length, 1, 'a change made while the email was being sent stays pending');
+await mailed((await mail())[0]);
+assert.deepEqual(await mail(), []);
+await admin({ ...next, id: live.id, start: '10:00' });
+assert.deepEqual(await mail(), [], 'saving without a change is silent');
+const seen = await phone(11);
+assert.equal(seen.name, 'Alex Test'); assert.equal(seen.shifts[0].start, '10:00'); assert.equal(await changed(11), false);
+assert.equal((await phone(12)).shifts.some(x => x.work_date === today), false, 'nobody sees a colleague');
+await fails(one('select public.my_attendance($1,0)', ['nobody']), /expired/);
+await admin({ action: 'delete_shift', id: live.id });
+[letter] = await mail();
+assert.deepEqual(letter.shifts, []); assert.equal(await changed(11), true);
+await fails(one('select public.attendance_roster_mail($1)', ['staff-11']), /Invalid admin/);
+for (const role of ['anon', 'authenticated']) {
+  await db.exec(`set role ${role}`);
+  await fails(mail(), /permission denied/); await fails(mailed(letter), /permission denied/);
+  await fails(db.query('select public.attendance_my_hours(12,0)'), /permission denied/);
+  await fails(db.query('select * from public.attendance_roster_notices'), /permission denied/);
+  assert.equal((await phone(11)).ok, true);
+  await db.exec('reset role');
+}
 console.log('Attendance rules passed');

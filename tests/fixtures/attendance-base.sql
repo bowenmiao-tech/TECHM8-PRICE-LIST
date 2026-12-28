@@ -20,3 +20,5 @@ begin
  if s.id is null or not (signed=1 or public.staff_has_store_access(s.id,l.id)) then raise exception 'Store access denied'; end if;
  return jsonb_build_object('ok',true,'staff_id',s.id,'staff_name',s.display_name,'staff_email',s.email,'store_id',l.id,'store_code',l.store_code,'store_name',l.store_name);
 end $$;
+create function public.verify_staff_session(session_token text) returns jsonb language sql stable set search_path='' as $$
+ select coalesce((select jsonb_build_object('ok',true,'staff_id',id,'staff_name',display_name,'staff_email',email) from public.staff_directory where 'staff-'||id=session_token),'{"ok":false}') $$;

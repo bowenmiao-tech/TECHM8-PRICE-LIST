@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My roster · TECHM8</title>
+  <script src="./supabase-config.js"></script>
+  <script src="./staff-auth.js?v=20260904.1"></script>
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0; color:#10202d; background:#eef4f6; font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    main { max-width:560px; margin:0 auto; padding:20px 16px 40px; display:grid; gap:16px; }
+    header,.row { display:flex; justify-content:space-between; gap:12px; align-items:center; }
+    h1 { margin:0; font-size:24px; } h2 { margin:0; font-size:17px; } .muted { color:#5a6a76; } .small { font-size:14px; }
+    button { min-height:44px; padding:0 14px; border:1px solid #c4d1d7; border-radius:10px; background:#fff; color:inherit; font:inherit; font-weight:650; cursor:pointer; } button:disabled { opacity:.45; }
+    :focus-visible { outline:3px solid #8fd0bf; outline-offset:1px; }
+    section { background:#fff; border:1px solid #dce5e9; border-radius:14px; padding:4px 16px; }
+    .day { display:grid; grid-template-columns:104px 1fr; gap:12px; padding:13px 0; border-bottom:1px solid #e9eff2; } .day:last-child,.line:last-child { border:0; }
+    .day.past { color:#6d7c86; } .day.today { margin:0 -16px; padding:13px 16px; background:#e5f4ef; }
+    .time { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; } .line { padding:11px 0; border-bottom:1px solid #e9eff2; }
+  </style>
+</head>
+<body>
+  <div data-auth-protected><main>
+    <header><div><h1>My roster</h1><div id="name" class="muted"></div></div><button type="button" id="logout">Log out</button></header>
+    <div class="row"><button type="button" data-move="-1" aria-label="Previous fortnight">←</button><strong id="period"></strong><button type="button" data-move="1" aria-label="Next fortnight">→</button></div>
+    <div id="view" aria-live="polite">Loading…</div>
+  </main></div>
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+      const dayText = iso => new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
+      const clock = at => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Australia/Brisbane' }).format(new Date(at));
+      const hm = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+      let offset = 0;
+
+      async function load() {
+        const wanted = offset;
+        document.querySelector('[data-move="1"]').disabled = offset >= 1;
+        document.querySelector('[data-move="-1"]').disabled = offset <= -26;
+        try {
+          const data = await window.Techm8StaffAuth.callRpc('my_attendance', { session_token: window.Techm8StaffAuth.getToken(), period_offset: wanted });
+          if (wanted === offset) render(data);
+        } catch (error) {
+          if (wanted !== offset) return;
+          $('view').innerHTML = `<p role="alert">${esc(error.message)}</p><button type="button">Try again</button>`;
+          $('view').querySelector('button').onclick = () => location.reload();
+        }
+      }
+
+      function render(data) {
+        $('name').textContent = data.name;
+        $('period').textContent = `${dayText(data.start)} – ${dayText(addDays(data.start, 13))}`;
+        const days = Array.from({ length: 14 }, (_, i) => addDays(data.start, i)).map(date => {
+          const on = list => list.filter(item => item.work_date === date);
+          const shifts = on(data.shifts), leave = on(data.leave), records = on(data.records);
+          return `<div class="day ${date === data.today ? 'today' : date < data.today ? 'past' : ''}"><div><strong>${dayText(date)}</strong>${date === data.today ? '<div class="small">Today</div>' : ''}</div><div>${
+            shifts.map(item => `<div class="time">${item.start}–${item.end}</div><div class="small">${esc(item.store)} · ${item.break_minutes}m midbreak</div>${item.note ? `<div class="small">${esc(item.note)}</div>` : ''}`).join('')}${
+            leave.map(item => `<div>Leave · ${hm(item.minutes)}</div>`).join('')}${!shifts.length && !leave.length ? '<span class="muted">Not rostered</span>' : ''}${
+            records.map(item => `<div class="small">Worked ${clock(item.clock_in)}–${item.clock_out ? clock(item.clock_out) : date === data.today ? 'now' : 'no finish time'}${item.worked_minutes === null ? '' : ` · ${hm(item.worked_minutes)}`}</div>`).join('')}</div></div>`;
+        }).join('');
+        const s = data.summary, line = (label, value) => `<div class="row line"><span>${label}</span><strong>${value}</strong></div>`;
+        $('view').innerHTML = `<section>${days}</section><section style="margin-top:16px">${line('Rostered', hm(s.rostered))}${line('Worked', hm(s.actual))}${s.leave ? line('Paid leave', hm(s.leave)) : ''}${s.late_count ? line('Late', `${s.late_count}× · ${s.late_minutes}m`) : ''}</section>`;
+      }
+
+      document.querySelectorAll('[data-move]').forEach(button => { button.onclick = () => { offset += Number(button.dataset.move); load(); }; });
+      $('logout').onclick = () => window.Techm8StaffAuth.logout();
+      window.Techm8StaffAuth.init({ rootSelector: '[data-auth-protected]', title: 'My roster', subtitle: 'Sign in with your staff email and password, the same as POS.', requireLoginEmail: true, loginPlaceholder: 'Staff email', buttonLabel: 'Sign in' }).then(load);
+    })();
+  </script>
+</body>
+</html>
