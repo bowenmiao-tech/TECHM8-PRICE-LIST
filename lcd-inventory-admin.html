@@ -7,7 +7,7 @@
   <script src="./supabase-config.js"></script>
   <script src="./staff-auth.js?v=20260904.1"></script>
   <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
-  <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.min.js"></script>
   <script src="https://unpkg.com/element-ui/lib/index.js"></script>
   <style>
     :root {
@@ -891,7 +891,8 @@
                   </div>
                 </template>
 
-                <div class="inventory-store-card" style="border:none;padding:0;background:transparent;">
+                <!-- Collapsed stores stay out of the DOM; drawing every row of every store froze the page. -->
+                <div v-if="expandedStoreSections.includes(storeSection.store_code)" class="inventory-store-card" style="border:none;padding:0;background:transparent;">
                   <div class="family-section" v-for="familySection in storeSection.families" :key="'family-' + storeSection.store_code + '-' + familySection.key">
                     <h3 class="family-title">{{ familySection.label }}</h3>
                     <el-table :data="familySection.rows" border stripe size="mini">
@@ -1053,6 +1054,21 @@
 
   <script>
     const SUPABASE = window.TECHM8_SUPABASE || null;
+    const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const READ_RETRY_DELAYS_MS = [800, 2000];
+
+    // Only for reads: the database can be briefly busy, and repeating a read changes nothing.
+    async function callReadRpc(name, payload) {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await window.Techm8StaffAuth.callRpc(name, payload);
+        } catch (error) {
+          const delay = READ_RETRY_DELAYS_MS[attempt];
+          if (delay === undefined || !/statement timeout/i.test(error && error.message)) throw error;
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
 
     const authReady = window.Techm8StaffAuth.init({
       rootSelector: '#app',
@@ -1293,7 +1309,7 @@
       },
       methods: {
         naturalSort(a, b) {
-          return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+          return NATURAL_COLLATOR.compare(String(a || ''), String(b || ''));
         },
         lcdFamilyInfo(itemOrModelName, explicitCategoryKey) {
           const item = (itemOrModelName && typeof itemOrModelName === 'object') ? itemOrModelName : null;
@@ -1642,7 +1658,7 @@
           this.loadError = '';
           try {
             const token = window.Techm8StaffAuth.getToken();
-            const result = await window.Techm8StaffAuth.callRpc('get_lcd_inventory', {
+            const result = await callReadRpc('get_lcd_inventory', {
               session_token: token,
               target_store_code: ''
             });
@@ -1669,7 +1685,7 @@
           this.loadError = '';
           try {
             const token = window.Techm8StaffAuth.getToken();
-            const result = await window.Techm8StaffAuth.callRpc('get_lcd_inventory_count_submissions', {
+            const result = await callReadRpc('get_lcd_inventory_count_submissions', {
               session_token: token,
               target_status: '',
               target_store_code: ''
@@ -1692,7 +1708,7 @@
           this.loadError = '';
           try {
             const token = window.Techm8StaffAuth.getToken();
-            const result = await window.Techm8StaffAuth.callRpc('get_inventory_transfers', {
+            const result = await callReadRpc('get_inventory_transfers', {
               session_token: token,
               target_status: '',
               target_store_code: ''

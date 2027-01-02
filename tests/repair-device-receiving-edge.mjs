@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+let handler;let signFailure=false;const calls=[];
+globalThis.Deno={env:{get:n=>n==='SUPABASE_URL'?'https://backend.test':'server-secret'},serve:fn=>handler=fn};
+globalThis.fetch=async(url,options={})=>{
+ calls.push({url,options});
+ if(url.endsWith('/rpc/get_pos_repair_device_receivings'))return Response.json({ok:true,receivings:[{id:'record',snapshot:{condition_notes:'Preserved inspection'},photos:[{id:'photo',file_name:'front.jpg',storage_path:'2/20/photo.jpg'}]}]});
+ if(url.endsWith('/rpc/receive_pos_repair_device'))return Response.json({ok:true,id:'record',ticket:{id:'RPR-1',depositPaid:50,balanceDue:199}});
+ if(url.includes('/storage/v1/object/sign/'))return signFailure?Response.json({message:'missing'},{status:404}):Response.json({signedURL:'/object/sign/repair-ticket-photos/2/20/photo.jpg?token=signed'});
+ throw Error('Unexpected request '+url);
+};
+await import('../supabase/functions/pos-repair-receiving/index.ts');
+const make=(method,payload,token='session')=>handler(new Request('https://edge.test?store_code=toowong&ticket_code=RPR-1',{method,headers:{'Content-Type':'application/json',...(token?{'x-staff-session':token}:{})},...(method==='POST'?{body:JSON.stringify(payload)}:{})}));
+assert.equal((await make('GET',null,'')).status,401);assert.equal(calls.length,0);
+assert.equal((await make('DELETE')).status,405);
+assert.equal((await make('POST',{})).status,400);
+const response=await make('POST',{store_code:'toowong',ticket_code:'RPR-1',id:'record',snapshot:{tests:{Display:'Pass'}},photo_ids:['photo'],start_repair:true});assert.equal(response.status,200);
+assert.equal(JSON.parse(calls.at(-1).options.body).session_token,'session');
+assert(calls.at(-1).url.endsWith('/receive_pos_repair_device'));
+assert.equal((await response.json()).ticket.depositPaid,50);
+let data=await (await make('GET')).json();assert.match(data.receivings[0].photos[0].image_url,/^https:\/\/backend.test\/storage\/v1/);assert(!('storage_path' in data.receivings[0].photos[0]));
+signFailure=true;data=await (await make('GET')).json();assert.equal(data.receivings[0].snapshot.condition_notes,'Preserved inspection');assert.equal(data.receivings[0].photos[0].unavailable,true);assert(!('storage_path' in data.receivings[0].photos[0]));
+const count=calls.length;assert.equal((await make('POST',{store_code:'toowong',ticket_code:'RPR-1',notes:'x'.repeat(41000)})).status,400);assert.equal(calls.length,count);
+console.log('PASS: session and method guards; scoped RPC; unchanged financial fields; signed URLs; failed photo still shows inspection; size validation.');

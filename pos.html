@@ -15,6 +15,8 @@
   <script src="./staff-auth.js?v=20260904.1"></script>
   <link rel="stylesheet" href="./repair-ticket-updates.css?v=20260909.1">
   <script src="./repair-ticket-updates.js?v=20261001.1"></script>
+  <link rel="stylesheet" href="./repair-device-receiving.css?v=2">
+  <script src="./repair-device-receiving.js?v=2"></script>
   <link rel="stylesheet" href="./used-device-evidence.css?v=20260921.1">
   <script src="./used-device-evidence.js?v=20261001.1"></script>
   <link rel="stylesheet" href="./used-device-sale-test.css?v=20260920.1">
@@ -18500,9 +18502,10 @@
             <div id="ticketDeviceIdError" role="alert" class="ticket-meta"></div>
           </div>` : ''}`;
       }
+      if (section === 'receiving') return '<div id="ticketReceivingHistory"></div>';
       if (section === 'function') {
         if (intake.testable === 'no') {
-          return `<h3>Function Test</h3><p><strong>Cannot test:</strong> ${escapeHtml(intake.cannotTestReason || 'No reason recorded')}</p>`;
+          return `<h3>Original intake function test</h3><p class="ticket-meta">Later handover inspections are under Device handovers.</p><p><strong>Cannot test:</strong> ${escapeHtml(intake.cannotTestReason || 'No reason recorded')}</p>`;
         }
         const tests = intake.tests || {};
         const rows = Object.keys(tests).map(name => `
@@ -18511,7 +18514,7 @@
             <div class="ticket-detail-value">${escapeHtml(tests[name])}</div>
           </div>
         `).join('');
-        return `<h3>Function Test</h3><div class="repair-summary">${rows || '<div class="ticket-meta">No function test recorded.</div>'}</div><p>${escapeHtml(intake.testNotes || '')}</p>`;
+        return `<h3>Original intake function test</h3><p class="ticket-meta">Later handover inspections are under Device handovers.</p><div class="repair-summary">${rows || '<div class="ticket-meta">No function test recorded.</div>'}</div><p>${escapeHtml(intake.testNotes || '')}</p>`;
       }
       if (section === 'card') return ticketRepairCardHtml(ticket);
       const media = Array.isArray(intake.media) ? intake.media : [];
@@ -18834,6 +18837,8 @@
             <span class="ticket-flag-switch" aria-hidden="true"></span>
             <span>Mainboard repair</span>
           </button>
+          ${!ticket.closedAt && !ticket.specialOrder ? '<button id="ticketReceiveDevice" class="repair-action primary" type="button"><i class="bi bi-box-arrow-in-down"></i> Receive device</button>' : ''}
+          <span class="ticket-tag">${ticket.deviceInStore ? 'Device in store' : 'Device with customer'}</span>
           <button id="ticketPrintLabel" class="ticket-print-tag" type="button"><i class="bi bi-printer"></i> Print repair tag</button>
         </div>
         ${ticketClosedNoteHtml(ticket)}
@@ -18863,6 +18868,7 @@
             ['password', 'Password'],
             ['imei', 'IMEI'],
             ['function', 'Function'],
+            ['receiving', 'Device handovers'],
             ['photos', 'Photos And Evidence'],
             ['card', 'Repair Card']
           ].map(([id, label]) => `<button class="repair-chip ${state.selectedTicketSection === id ? 'active' : ''}" type="button" data-ticket-section="${id}">${label}</button>`).join('')}
@@ -18882,6 +18888,7 @@
       };
       window.Techm8RepairUpdates.mount(document.getElementById('ticketSharedUpdates'), {...updateOptions, mode: 'all'});
       window.Techm8RepairUpdates.mount(document.getElementById('ticketPhotoUpdates'), {...updateOptions, mode: 'photos'});
+      window.Techm8RepairReceiving.mount(document.getElementById('ticketReceivingHistory'), {ticket, storeCode: repairTicketStoreCode(), getToken: () => window.Techm8StaffAuth.getToken()});
     }
 
     function refreshTicketDetailCartLock() {
@@ -28849,6 +28856,21 @@
     });
     els.ticketDetailMain.addEventListener('click', event => {
       const ticketForJobs = normalizeRepairTicket(state.repairTickets.find(item => item.id === state.selectedTicketId));
+      if (event.target.closest('#ticketReceiveDevice') && ticketForJobs) {
+        window.Techm8RepairReceiving.open({ticket: ticketForJobs, storeCode: repairTicketStoreCode(),
+          getToken: () => window.Techm8StaffAuth.getToken(),
+          testItems: {mobile: mobileRepairTestItems, computer: computerRepairTestItems},
+          testOptions: repairTestOptions, testOptionsHtml: repairTestOptionsHtml,
+          onSaved: updated => {
+            const index = state.repairTickets.findIndex(t => t.id === updated.id);
+            if (index >= 0) state.repairTickets[index] = normalizeRepairTicket(updated);
+            renderRepairWorkspace();
+            if (state.selectedTicketId === updated.id) { state.selectedTicketSection = 'receiving'; renderTicketDetailModal(); }
+            showToast('Device received. New inspection saved; the existing deposit is unchanged.');
+          }
+        });
+        return;
+      }
       if (event.target.closest('#ticketDeviceIdSave') && ticketForJobs) {
         const button = event.target.closest('#ticketDeviceIdSave');
         const imei = (document.getElementById('ticketDeviceImei')?.value || '').trim();

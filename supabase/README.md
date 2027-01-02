@@ -501,3 +501,36 @@ an empty period. `node tests/pos-performance-loading.cjs` checks request races,
 database/network timeouts and retry recovery. Invoice detail and local DEMO
 isolation regressions also pass. Initial PR-day query: about 6.6 seconds before,
 about 31 milliseconds after (database execution; network time is additional).
+
+### Device returned for repair: new handover inspections
+
+Deploy staff migration `20270102084925_add_repair_device_receiving.sql`, then
+`pos-repair-receiving` with `verify_jwt=false` (the function requires the existing
+staff-session header and the RPC enforces store access). Publish `pos.html`,
+`repair-device-receiving.js`, `repair-device-receiving.css`, and rebuilt `demo.html`
+together. Existing photo uploads use the unchanged `pos-repair-updates` endpoint.
+
+On an open device repair, **Receive device** records a new condition
+snapshot, mobile/computer function checklist, notes and photos. Original intake,
+photos, signatures, quote, invoices and deposit payments stay on the original
+repair. Saving sets device custody to in-store; the optional Start repair choice
+moves it to Repairing. Earlier handovers appear in **Device handovers** with
+server timestamps and the signed-in receiving staff. Photos are private and use
+short-lived signed URLs. Missing photo URLs do not hide the written inspection.
+
+The form uses the intake function test's Pass / Fail / N/A buttons (Yes / No for
+accessories) and its "Can this device be tested?" choice. A front and a back photo
+are mandatory; migration `20270102093000_require_receiving_front_back_photos.sql`
+enforces this in the RPC, so apply it before publishing the page.
+
+Photos upload first using stable IDs. The final receiving record and custody
+transition commit together under a ticket lock. Retrying the same payload/ID is
+a no-op; conflicting retries cannot overwrite a saved snapshot. A missing photo,
+wrong ticket/store, closed repair, memo or special order is rejected. The new
+table has RLS, no client grants, and no service-role UPDATE/DELETE grant. Only the
+scoped RPC can append a record. Local DEMO simulates this flow without cloud calls.
+
+Checks: `tests/repair-device-receiving.sql` (rollback integration),
+`node tests/repair-device-receiving.cjs` (set RECEIVING_MOBILE=1 for phone layout),
+`node --experimental-strip-types tests/repair-device-receiving-edge.mjs`, plus
+existing repair creation/device-ID/memo and DEMO isolation browser tests.

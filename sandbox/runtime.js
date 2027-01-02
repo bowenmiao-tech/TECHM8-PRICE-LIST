@@ -31,6 +31,7 @@
   let db;
   try {db=JSON.parse(values.get('sandbox-db') || 'null');}catch{}
   if(!db || db.version!==1)db={version:1,...clone(seed)};
+  db.receivings ||= {};
   const save=()=>{values.set('sandbox-db',JSON.stringify(db));persist();};
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
   const digits=x=>String(x||'').replace(/\D/g,'');
@@ -115,9 +116,29 @@
       if(method==='GET'){const code=url.searchParams.get('ticket_code');const q=(url.searchParams.get('q')||'').toLowerCase();return json(code?{ok:true,ticket:clone(db.tickets.find(t=>t.id===code))}:{ok:true,tickets:clone(db.tickets.filter(t=>t.active!==false&&(!q||JSON.stringify(t).toLowerCase().includes(q))))});}
       return json(ticket(p.action||'add',p,method));
     }
+    if(path.endsWith('/pos-repair-receiving')) {
+      const code=p.ticket_code||url.searchParams.get('ticket_code');
+      const t=db.tickets.find(t=>t.id===code);if(!t)fail('Demo repair not found');
+      const records=db.receivings[code]||=[];
+      if(method==='GET')return json({ok:true,receivings:clone(records),writable:t.active!==false&&!t.closedAt});
+      const previous=records.find(r=>r.id===p.id);
+      if(previous){if(JSON.stringify(previous.snapshot)!==JSON.stringify(p.snapshot)||JSON.stringify(previous.photo_ids)!==JSON.stringify(p.photo_ids))fail('Receiving ID already used with different details');return json({ok:true,id:previous.id,ticket:clone(t)});}
+      if(t.active===false||t.closedAt)fail('Reopen this repair before receiving its device');
+      if(t.cardKind==='memo'||t.specialOrder)fail('Only a device repair can receive a device');
+      const photos=(p.photo_ids||[]).map(id=>{const photo=(db.updates[code]||[]).find(u=>u.id===id&&u.kind==='photo');if(!photo)fail('Receiving photo not found');return {id,file_name:photo.file_name,image_url:photo.image_url};});
+      records.unshift({id:p.id,snapshot:clone(p.snapshot),photo_ids:p.photo_ids,photos,previous_device_in_store:!!t.deviceInStore,start_repair:p.start_repair,received_by:'Bowen',received_at:now()});
+      t.deviceInStore=true;if(p.start_repair)t.status='repairing';
+      (t.activity||=[]).unshift({id:p.id,type:'device-received',text:'received the device and saved a new inspection in local DEMO',staffName:'Bowen',at:now()});
+      save();return json({ok:true,id:p.id,ticket:clone(t)});
+    }
     if(path.endsWith('/pos-repair-updates')) {
       const code=p.ticket_code||url.searchParams.get('ticket_code');const rows=db.updates[code]||=[];
-      if(method==='POST'){if(p.action&&p.action!=='comment')fail('Photo upload is not available in the local sandbox.');rows.push({id:id('UPD'),kind:'comment',text:p.text||p.body||p.comment,staff_name:'Bowen',created_at:now()});save();}
+      if(method==='POST'){
+        if(!rows.some(row=>row.id===p.id))rows.push(p.kind==='photo'
+          ?{id:p.id,kind:'photo',file_name:p.file_name,image_url:p.data_url,author:'Bowen',created_at:now()}
+          :{id:p.id||id('UPD'),kind:'comment',body:p.body||p.text||p.comment,author:'Bowen',created_at:now()});
+        save();return json({ok:true,id:p.id});
+      }
       return json({ok:true,writable:true,updates:clone(rows)});
     }
     if(path.endsWith('/pos-repair-cards')) {
