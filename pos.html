@@ -15724,6 +15724,8 @@
       }
     }
 
+    // Only the newest load may fill the board. Callers of an older load wait for
+    // the newest one instead, so a slow search cannot overwrite a later result.
     async function loadRepairTickets() {
       loadRepairCardTerms();
       if (typeof localDashboardTestMode !== 'undefined' && localDashboardTestMode) {
@@ -15734,18 +15736,31 @@
       url.searchParams.set('store_code', repairTicketStoreCode());
       url.searchParams.set('q', state.repairSearch || '');
       url.searchParams.set('limit', '500');
+      const previousLoad = loadRepairTickets.current;
+      const load = { url: url.toString(), controller: new AbortController() };
+      loadRepairTickets.current = load;
+      if (previousLoad) previousLoad.controller.abort();
+      load.promise = fetchRepairTickets(load);
+      return load.promise;
+    }
+
+    async function fetchRepairTickets(load) {
+      const superseded = () => loadRepairTickets.current !== load;
+      const newerLoad = () => loadRepairTickets.current && loadRepairTickets.current.promise;
       const pendingTickets = state.repairTickets.filter(ticket => ticket && ticket.syncPending);
       state.repairSearchLoading = true;
 
       try {
-        const response = await fetch(url.toString(), {
+        const response = await fetch(load.url, {
           method: 'GET',
-          headers: repairTicketApiHeaders()
+          headers: repairTicketApiHeaders(),
+          signal: load.controller.signal
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.ok === false) {
           throw new Error(payload.message || 'Repair ticket API request failed.');
         }
+        if (superseded()) return newerLoad();
         const rows = Array.isArray(payload.tickets) ? payload.tickets : [];
         const remoteTickets = rows.map(normalizeRepairTicket);
         const remoteIds = new Set(remoteTickets.map(ticket => ticket.id));
@@ -15753,11 +15768,15 @@
         state.repairTickets = [...stillPending, ...remoteTickets].map(normalizeRepairTicket);
         localStorage.setItem(REPAIR_TICKETS_KEY, JSON.stringify(state.repairTickets.slice(0, 500)));
       } catch (error) {
+        if (superseded()) return newerLoad();
         console.error(error);
         if (!state.repairSearch) state.repairTickets = readCachedRepairTickets();
         showToast('Repair Board using local cache. Database sync unavailable.');
       } finally {
-        state.repairSearchLoading = false;
+        if (!superseded()) {
+          loadRepairTickets.current = null;
+          state.repairSearchLoading = false;
+        }
       }
     }
 
