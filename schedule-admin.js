@@ -5,7 +5,7 @@
   const LEAVE = { annual: 'Annual leave', personal: 'Sick / personal', public_holiday: 'Public holiday', unpaid: 'Unpaid leave' };
   const FLAGS = { missing_out: ['No finish time', 'bad'], device: ['New computer', 'bad'], late: ['Late', 'warn'], early_leave: ['Left early', 'warn'],
     early_arrival: ['Early start', 'warn'], late_finish: ['Finished late', ''], long_break: ['Long break', 'warn'], no_break: ['No break', 'warn'], unrostered: ['No roster', ''] };
-  let data, tab = 'roster', week = 0, storeId = null, date = null, openStaff = new Set(), loadNumber = 0;
+  let data, tab = 'roster', week = 0, preferredShop = null, date = null, openStaff = new Set(), loadNumber = 0;
 
   // Dates are plain YYYY-MM-DD strings; UTC arithmetic keeps them independent of the browser time zone.
   const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -44,7 +44,7 @@
       alertsView(data.alerts);
       requestBadge(data.requests.filter(r=>r.status==='pending').length);
       date = data.start;
-      if (!data.stores.some(item => item.id === storeId)) storeId = data.stores[0]?.id;
+      if (!data.stores.some(item => item.id === preferredShop)) preferredShop = null;
       $('loadError').hidden = true;
       render();
     } catch (error) {
@@ -78,7 +78,7 @@
   }
 
   // Opening-hour gaps are a planning aid. Break times are unknown until staff clock them.
-  function coverage(day) {
+  function coverage(storeId,day) {
     const hours = hoursOn(storeId, day);
     const shifts = data.shifts.filter(s => s.store_id === storeId && s.work_date === day)
       .sort((a, b) => a.start.localeCompare(b.start));
@@ -192,7 +192,7 @@
     const published = relevant.filter(s => s.published && s.work_date >= data.today);
     const unconfirmed = published.filter(s => responseFor(s) !== 'Confirmed');
     const gaps = data.stores.reduce((n,shop) => n + days.filter(d => d >= data.today && gapRanges(shop.id,d,relevant).length).length,0);
-    const rows = data.stores.map(shop => `<tr><td><button type="button" class="link" data-shop="${shop.id}">${esc(shop.name)}</button>
+    const rows = data.stores.map(shop => `<tr><td><button type="button" class="link store-key ${tone(shop)}" data-shop="${shop.id}">${badge(shop)}</button>
       <div class="muted small">${hm(relevant.filter(s=>s.store_id===shop.id).reduce((v,s)=>v+net(s),0))} scheduled</div></td>${days.map(day => {
         const shifts = relevant.filter(s => sameDay(s,day,shop.id)).sort((a,b)=>a.start.localeCompare(b.start));
         const hours = hoursOn(shop.id,day);
@@ -201,7 +201,7 @@
           <button class="link small" type="button" data-open-day="${shop.id}|${day}">${hours ? hours.open+'–'+hours.close : 'Closed'}</button>
           ${shifts.map(s => {
             const warnings = checks(s,pool);
-            return `<button class="chip tile ${s.published?'':'draft'}" draggable="${!data.locked_at && s.work_date>=data.today}" data-tile="${s.id}" type="button">
+            return `<button class="chip assignment tile ${tone(shop)} ${s.published?'':'draft'}" draggable="${!data.locked_at && s.work_date>=data.today}" data-tile="${s.id}" type="button">
             ${esc(person(s.staff_id).name)}<small>${s.start}–${s.end}</small><small>${s.published ? responseFor(s) : 'Draft'}</small>
             ${warnings.length ? `<span class="over small">${warnings.join(' · ')}</span>` : ''}</button>`;
           }).join('')}
@@ -212,7 +212,7 @@
     return `<section class="card"><div class="bar"><div class="group">${[0,1].map(i => `<button class="btn ${week===i?'primary':''}" data-week="${i}">Week ${i+1} · ${dayText(addDays(data.start,i*7))}</button>`).join('')}</div>
       <div class="group"><button class="btn" data-print>Print</button><button class="btn primary" data-auto="all" ${data.locked_at?'disabled':''}>Suggest shifts</button></div></div>
       <div class="group"><strong>${relevant.filter(s=>!s.published).length} drafts</strong><span>·</span>${gaps} store days with gaps<span>·</span>${published.length-unconfirmed.length}/${published.length} upcoming shifts confirmed</div>
-      <div class="muted small">Select a store to publish. Drag a shift or tap it to move or reassign. Select opening hours to close a date. Coverage includes drafts and excludes breaks.</div>
+      <div class="muted small">Publish all stores from Roster. Drag a shift or tap it to move or reassign. Select opening hours to close a date. Coverage includes drafts. Check break cover separately.</div>
       <div class="scroll"><table class="roster board"><thead><tr><th>Store</th>${days.map(d=>`<th>${dayText(d)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       ${unconfirmed.length ? `<details><summary>Waiting for confirmation (${unconfirmed.length})</summary>${unconfirmed.map(s=>`<div class="line">${esc(shiftLabel(s))} · ${responseFor(s)}</div>`).join('')}</details>`:''}</section>`;
   }
@@ -237,7 +237,7 @@
     };
     form.elements.shop.onchange=update;
     update();
-    form.querySelector('[data-edit-original]').onclick=()=>{ $('dialog').close();storeId=s.store_id;openCell(s.staff_id,s.work_date); };
+    form.querySelector('[data-edit-original]').onclick=()=>{ $('dialog').close();openCell(s.staff_id,s.work_date,s); };
   }
   function requestView() {
     const list = data.requests;
@@ -292,50 +292,75 @@
   if (typeof setInterval==='function') setInterval(checkAlerts,60000);
   document.addEventListener('visibilitychange', checkAlerts);
 
+  // Store IDs are stable across tabs. The preferred shop only preselects new shifts.
+  const labels = new Map([
+    ['parkridge',['PR','Park Ridge']], ['fairfield',['FF','Fairfield']],
+    ['northlakes',['NL','North Lakes']], ['toowong',['TW','Toowong']],
+    ['booval',['BV','Booval']], ['brassall',['BR','Brassall']]
+  ]);
+  const storeLabel = shop => labels.get(shop.code) || [shop.code.toUpperCase(),shop.name];
+  const tone = shop => labels.has(shop.code) ? 'shop-'+shop.code : 'shop-default';
+  const badge = shop => `<b>${esc(storeLabel(shop)[0])}</b> ${esc(storeLabel(shop)[1])}`;
+  const availableShops = (p,day) => data.stores.filter(shop => p.active && p.store_ids.includes(shop.id)
+    && !closed(shop.id,day) && (!p.starts_on || p.starts_on<=day) && (!p.ends_on || p.ends_on>=day)
+    && !data.shifts.some(s => s.staff_id===p.id && sameDay(s,day,shop.id)));
+
   function rosterView() {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart(), i));
-    const gaps = days.map(coverage);
-    const inWeek = item => days.includes(item.work_date);
-    const drafts = data.shifts.filter(item => item.store_id === storeId && inWeek(item) && !item.published).length;
-    const people = data.staff.filter(item => (item.active && item.store_ids.includes(storeId)) || data.shifts.some(shift => shift.staff_id === item.id && shift.store_id === storeId));
-    const current = store(storeId);
-    const missingEmail = people.filter(item => !item.has_email && data.shifts.some(s =>
-      s.store_id === storeId && s.staff_id === item.id && inWeek(s) && s.work_date >= data.today));
-    const locked = Boolean(data.locked_at), waiting = data.pending_email;
+    const days = weeklyDays(), locked = Boolean(data.locked_at);
+    const shifts = data.shifts.filter(s => days.includes(s.work_date));
+    const drafts = shifts.filter(s => !s.published).length;
+    const people = data.staff.filter(p => (p.active && p.store_ids.some(id => store(id).id != null))
+      || data.shifts.some(s => s.staff_id===p.id) || data.leave.some(l => l.staff_id===p.id));
+    const waiting = data.pending_email;
+    const missingEmail = people.filter(p => !p.has_email && shifts.some(s=>s.staff_id===p.id && s.work_date>=data.today));
+    const keys = data.stores.map(shop => `<button type="button" class="store-key ${tone(shop)}" data-prefer="${shop.id}"
+      aria-pressed="${preferredShop===shop.id}" title="Preselect ${esc(shop.name)} for new shifts">${badge(shop)}</button>`).join('');
+    const heads = days.map(day => {
+      const gaps = data.stores.map(shop => [shop,coverage(shop.id,day)]).filter(([,gap])=>gap);
+      return `<th scope="col" class="${day===data.today?'today':''}">${dayText(day)}
+        ${gaps.length ? `<details class="gap"><summary>${gaps.length} to check</summary>${gaps.map(([shop,gap])=>`<div class="gap-detail ${tone(shop)}">${esc(storeLabel(shop)[0])} · ${esc(gap)}</div>`).join('')}</details>` : '<div class="covered">Covered</div>'}</th>`;
+    }).join('');
     const rows = people.map(item => {
       const sum = item.summary.weeks[week], other = item.summary.weeks[1 - week];
       const size = sum.projected && other.projected && sum.projected !== other.projected ? (sum.projected > other.projected ? 'Big week' : 'Small week') : '';
       const cells = days.map(day => {
-        const shifts = data.shifts.filter(shift => shift.staff_id === item.id && shift.work_date === day).sort((a, b) => a.start.localeCompare(b.start));
-        const leave = data.leave.find(entry => entry.staff_id === item.id && entry.work_date === day);
-        const chips = shifts.map(shift => `<span class="chip ${shift.store_id !== storeId ? 'other' : shift.published ? '' : 'draft'}">${shift.start}–${shift.end}<small>${shift.store_id !== storeId ? esc(store(shift.store_id).name) + (shift.published ? '' : ' · Draft') : `${hm(net(shift))} · ${shift.published ? responseFor(shift) : 'Draft'}`}</small></span>`).join('')
-          + blocked(item.id,day).map(b=>`<span class="chip other">Unavailable<small>${b.starts.slice(0,5)}–${b.ends.slice(0,5)}</small></span>`).join('')
+        const slots = shifts.filter(s => s.staff_id===item.id && s.work_date===day).sort((a,b)=>a.start.localeCompare(b.start));
+        const leave = data.leave.find(l=>l.staff_id===item.id && l.work_date===day);
+        const key = item.id+'|'+day;
+        const chips = slots.map(s => {
+          const shop=store(s.store_id);
+          return `<button type="button" class="chip assignment ${tone(shop)} ${s.published?'':'draft'}" data-shift="${s.id}"
+            ${locked?'disabled':''} title="${esc(shiftLabel(s))}"><span>${esc(storeLabel(shop)[1])}</span>
+            <strong>${s.start}–${s.end}</strong><small>${hm(net(s))} · ${s.published?responseFor(s):'Draft'}</small></button>`;
+        }).join('');
+        const flags = blocked(item.id,day).map(b=>`<span class="chip other">Unavailable<small>${b.starts.slice(0,5)}–${b.ends.slice(0,5)}</small></span>`).join('')
           + (data.requests.some(r=>r.staff_id===item.id && r.work_date===day && r.kind==='leave' && r.status==='pending') ? '<span class="gap">Leave requested</span>' : '')
-          + (leave ? `<span class="chip leave">${LEAVE[leave.leave_type]}<small>${hm(leave.minutes)}</small></span>` : '');
-        return `<td class="${day === data.today ? 'today' : ''}"><button class="cell" type="button" ${locked ? 'disabled' : ''} data-cell="${item.id}|${day}" aria-label="${esc(item.name)}, ${dayText(day)}">${chips || '<span class="add">+ Add</span>'}</button></td>`;
+          + (leave ? `<button type="button" data-leave-cell="${key}" class="chip leave" ${locked?'disabled':''}>${LEAVE[leave.leave_type]}<small>${hm(leave.minutes)}</small></button>` : '');
+        const canAdd = !locked && (availableShops(item,day).length || (!leave && !slots.length));
+        return `<td class="${day===data.today?'today':''}">${chips}${flags}
+          ${canAdd?`<button class="cell ${chips||flags?'compact':''}" type="button" data-cell="${key}" aria-label="Add for ${esc(item.name)}, ${dayText(day)}"><span class="add">+ Add</span></button>`:''}</td>`;
       }).join('');
       const alert = sum.projected > data.settings.week_alert_minutes;
-      return `<tr><td><strong>${esc(item.name)}</strong>${!item.active || !item.store_ids.includes(storeId) ? '<div class="over small">Check assignment</div>' : ''}<div class="small ${alert ? 'over' : 'muted'}">Week ${hm(sum.projected)}${size ? ` · ${size}` : ''}${alert ? ' · High' : ''}</div></td>${cells}<td>${targetText(item.summary)}</td></tr>`;
+      return `<tr><td><strong>${esc(item.name)}</strong>${!item.active ? '<div class="over small">Check assignment</div>' : ''}<div class="small ${alert?'over':'muted'}">Week ${hm(sum.projected)}${size ? ` · ${size}` : ''}${alert?' · High':''}</div></td>${cells}<td>${targetText(item.summary)}</td></tr>`;
     }).join('');
     return `<section class="card">
-      <div class="bar"><div class="group">
-        <select id="storeSelect" aria-label="Store">${data.stores.map(item => `<option value="${item.id}" ${item.id === storeId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select>
-        ${[0, 1].map(i => `<button class="btn ${week === i ? 'primary' : ''}" type="button" data-week="${i}" aria-pressed="${week === i}">Week ${i + 1} · ${dayText(addDays(data.start, i * 7), { day: 'numeric', month: 'short' })}</button>`).join('')}
+      <div class="bar"><div class="group"><h2>All stores</h2>
+        ${[0,1].map(i=>`<button class="btn ${week===i?'primary':''}" type="button" data-week="${i}" aria-pressed="${week===i}">Week ${i+1} · ${dayText(addDays(data.start,i*7),{day:'numeric',month:'short'})}</button>`).join('')}
       </div><div class="group">
-        <button class="btn" type="button" data-auto="store" ${locked?'disabled':''}>Suggest shifts</button>
-        <button class="btn" type="button" data-copy ${locked ? 'disabled' : ''}>Copy previous week</button>
-        <button class="btn primary" type="button" data-publish ${!drafts || locked ? 'disabled' : ''}>${drafts ? `Publish and email ${drafts} shift${drafts === 1 ? '' : 's'}` : data.shifts.some(s => s.store_id === storeId && inWeek(s)) ? 'All published' : 'No drafts'}</button>
+        <button class="btn" type="button" data-print>Print</button>
+        <button class="btn" type="button" data-auto="all" ${locked?'disabled':''}>Suggest shifts</button>
+        <button class="btn" type="button" data-copy ${locked?'disabled':''}>Copy previous week</button>
+        <button class="btn primary" type="button" data-publish ${!drafts||locked?'disabled':''}>${drafts?`Publish and email ${drafts} shift${drafts===1?'':'s'}`:shifts.length?'All published':'No drafts'}</button>
       </div></div>
-      <div class="small muted">Gaps use scheduled times, including drafts. Check break cover separately. Totals include all stores.</div>
-      ${missingEmail.length ? `<div class="notice">No email address for ${missingEmail.map(x => esc(x.name)).join(', ')}. Notify them directly or update Staff Management.</div>` : ''}
-      ${current.enabled_on ? '' : `<div class="notice">${esc(current.name)} does not record PIN attendance yet. Its past rostered hours are counted as worked.</div>`}
-      ${drafts ? '<div class="small muted">Staff cannot see drafts, and drafts are not used to check lateness.</div>' : ''}
-      ${waiting.length ? `<div class="notice bar"><span>All stores · Roster changed but not emailed yet: ${waiting.map(esc).join(', ')}.</span><button class="btn" type="button" data-email>Email ${waiting.length === 1 ? 'them' : `${waiting.length} staff`} now</button></div>` : ''}
-      <div class="scroll"><table class="roster"><thead><tr><th>Staff</th>${days.map((day, i) => { const open = hoursOn(storeId, day); return `<th class="${day === data.today ? 'today' : ''}">${dayText(day)}<div class="open-hours">${open ? `${open.open}–${open.close}` : 'Closed'}</div>${gaps[i] ? `<div class="gap">${gaps[i]}</div>` : ''}</th>`; }).join('')}<th>Fortnight</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No staff are assigned to this store. Assign them in Staff Management.</td></tr>'}</tbody></table></div>
+      <div class="group store-keys">${keys}<span class="small muted">${preferredShop!=null?'Selected for new shifts · click again to clear':'Choose a default for new shifts'}</span></div>
+      <div class="small muted screen-note">All stores stay visible. Click a shift to edit it. Coverage includes drafts and excludes breaks. Past shifts without PIN tracking are estimates.</div>
+      ${missingEmail.length?`<div class="notice">No email address for ${missingEmail.map(x=>esc(x.name)).join(', ')}.</div>`:''}
+      ${waiting.length?`<div class="notice bar"><span>All stores · Roster changed but not emailed yet: ${waiting.map(esc).join(', ')}.</span><button class="btn" type="button" data-email>Email ${waiting.length===1?'them':`${waiting.length} staff`} now</button></div>`:''}
+      <div class="scroll roster-scroll"><table class="roster united"><thead><tr><th>Staff</th>${heads}<th>Fortnight</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No staff assigned.</td></tr>'}</tbody></table></div>
     </section>`;
   }
 
-  const absences = item => data.shifts.filter(shift => shift.staff_id === item.id && shift.published && shift.work_date < data.today
+  const absences = item => data.shifts.filter(shift => !item.pin_exempt && shift.staff_id === item.id && shift.published && shift.work_date < data.today
     && store(shift.store_id).enabled_on && store(shift.store_id).enabled_on <= shift.work_date
     && !data.records.some(rec => rec.staff_id === item.id && rec.store_id === shift.store_id && rec.work_date === shift.work_date)
     && !data.leave.some(leave => leave.staff_id === item.id && leave.work_date === shift.work_date));
@@ -401,7 +426,7 @@
         ${data.devices.map(item => `<tr><td>${esc(store(item.store_id).name)}</td><td>${esc(item.label) || '—'}</td><td>${new Date(item.created_at).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', dateStyle: 'medium', timeStyle: 'short' })}<div class="small muted">by ${esc(item.first_staff_name)}</div></td><td>${item.revoked_at ? '<span class="tag bad">Blocked</span>' : item.approved_at ? '<span class="tag ok">Approved</span>' : '<span class="tag warn">Waiting</span>'}</td><td class="group">${!item.approved_at || item.revoked_at ? `<button class="btn primary" type="button" data-approve="${item.id}">Approve</button>` : ''}${item.revoked_at ? '' : `<button class="btn danger" type="button" data-revoke="${item.id}">Block</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">A computer appears here after someone starts work on it.</td></tr>'}
       </tbody></table></div></section>
       <section class="card"><h2>Staff targets</h2><div class="scroll"><table><thead><tr><th>Staff</th><th>Fortnight target</th><th>Dates</th><th></th></tr></thead><tbody>${people.map(item => `<tr><td>${esc(item.name)}</td><td>${!item.has_target ? 'No target' : hm(item.target_minutes ?? s.default_target_minutes)}</td><td>${item.starts_on ? `From ${dayText(item.starts_on)}` : ''} ${item.ends_on ? `Until ${dayText(item.ends_on)}` : ''}</td><td><button class="btn" type="button" data-staff="${item.id}">Edit</button></td></tr>`).join('')}</tbody></table></div></section>
-      <section class="card"><h2>History</h2><div class="small muted">Latest 150 entries for this fortnight. Original punches stay here after a correction.</div><div class="scroll"><table><thead><tr><th>When</th><th>By</th><th>Action</th><th>Staff / day</th><th>Times</th><th>Reason</th></tr></thead><tbody>${data.audit.map(entry => { const text = auditText(entry); return `<tr><td>${new Date(entry.happened_at).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', dateStyle: 'short', timeStyle: 'short' })}</td><td>${esc(entry.actor)}</td><td>${esc(text.title)}</td><td>${entry.staff_id ? esc(person(entry.staff_id).name) : ''} ${entry.work_date ? dayText(entry.work_date) : ''}</td><td>${text.change}</td><td>${esc(entry.reason)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">No changes yet.</td></tr>'}</tbody></table></div></section>
+      <section class="card"><h2>History</h2><div class="small muted">Latest 150 entries for this fortnight. Original punches stay here after a correction.</div><div class="scroll"><table><thead><tr><th>When</th><th>By</th><th>Action</th><th>Staff / day</th><th>Times</th><th>Reason</th></tr></thead><tbody>${data.audit.map(entry => { const text = auditText(entry); return `<tr><td>${new Date(entry.happened_at).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', dateStyle: 'short', timeStyle: 'short' })}</td><td>${esc(entry.actor)}</td><td>${esc(text.title)}</td><td>${entry.staff_id != null ? esc(person(entry.staff_id).name) : ''} ${entry.work_date ? dayText(entry.work_date) : ''}</td><td>${text.change}</td><td>${esc(entry.reason)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">No changes yet.</td></tr>'}</tbody></table></div></section>
     </div>`;
   }
 
@@ -434,20 +459,26 @@
     return { form, run };
   }
 
-  function openCell(staffId, day) {
-    const shift = data.shifts.find(item => item.staff_id === staffId && item.work_date === day && item.store_id === storeId);
+  function openCell(staffId, day, shift = null, editLeave = false) {
+    const shops = availableShops(person(staffId),day);
+    let storeId = shift?.store_id ?? (shops.some(x=>x.id===preferredShop) ? preferredShop : shops.length===1 ? shops[0].id : null);
+    const leaveFirst = editLeave || (!shift && !shops.length);
     const leave = data.leave.find(item => item.staff_id === staffId && item.work_date === day);
-    const others = data.shifts.filter(s => s.staff_id === staffId && s.work_date === day && s.store_id !== storeId);
-    const recent = data.shifts.filter(item => item.staff_id === staffId && item.store_id === storeId).sort((a, b) => b.work_date.localeCompare(a.work_date))[0];
-    const open = hoursOn(storeId, day);
-    const value = shift || { start: open?.open || '09:00', end: open?.close || '17:00', break_minutes: recent?.break_minutes ?? 30, note: '' };
+    const others = data.shifts.filter(s => s.staff_id === staffId && s.work_date === day && s.id !== shift?.id);
+    const defaultBreak = () => data.shifts.filter(item => item.staff_id === staffId && item.store_id === storeId)
+      .sort((a,b)=>b.work_date.localeCompare(a.work_date))[0]?.break_minutes ?? 30;
+    let open = hoursOn(storeId, day);
+    const value = shift || { start: open?.open || '09:00', end: open?.close || '17:00', break_minutes: defaultBreak(), note: '' };
     const { form, run } = openDialog(`${esc(person(staffId).name)} · ${dayText(day)}`, `
       ${others.map(s => `<div class="notice">Also at ${esc(store(s.store_id).name)} · ${s.start}–${s.end}${s.published ? '' : ' · Draft'}</div>`).join('')}
-      <label class="check"><input type="radio" name="kind" value="shift" ${leave && !shift ? '' : 'checked'}> Shift at ${esc(store(storeId).name)}</label>
+      <label class="check"><input type="radio" name="kind" value="shift" ${leaveFirst ? '' : 'checked'} ${!shift&&!shops.length?'disabled':''}> Shift</label>
+      <div class="group store-keys" data-kind="shift">
+        ${shift ? `<span class="store-key ${tone(store(storeId))}">${badge(store(storeId))}</span><button class="btn" type="button" data-change-shop>Move shift</button>` :
+          shops.map(shop=>`<button type="button" class="store-key ${tone(shop)}" aria-pressed="${shop.id===storeId}" data-pick-shop="${shop.id}">${badge(shop)}</button>`).join('')}
+      </div>
       <div class="form" data-kind="shift"><label>Start<input name="start" type="time" value="${value.start}"></label><label>End<input name="end" type="time" value="${value.end}"></label><label>Midbreak (minutes)<input name="break_minutes" type="number" min="0" max="240" value="${value.break_minutes}"></label><label class="wide">Note for staff<input name="note" maxlength="200" value="${esc(value.note)}"></label></div>
       <div class="small" data-kind="shift" data-duration aria-live="polite"></div>
-      ${open ? '' : '<div class="notice" data-kind="shift">The store is closed on this day.</div>'}
-      <label class="check"><input type="radio" name="kind" value="leave" ${leave && !shift ? 'checked' : ''}> Leave</label>
+      <label class="check"><input type="radio" name="kind" value="leave" ${leaveFirst ? 'checked' : ''}> Leave</label>
       <div class="form" data-kind="leave"><label>Type<select name="leave_type">${Object.entries(LEAVE).map(([key, label]) => `<option value="${key}" ${leave?.leave_type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Hours<input name="hours" type="number" min="0.25" max="24" step="any" value="${Number(((leave?.minutes || (shift ? net(shift) : 456)) / 60).toFixed(2))}"></label></div>
       ${shift || others.length ? '<div data-kind="leave" class="notice">Leave applies across all stores. Existing shifts stay visible. Remove full-day shifts first or confirm partial leave.</div>' : ''}
       ${leave ? '<div data-kind="shift" class="notice">This day already has leave. Saving a shift keeps that leave.</div>' : ''}
@@ -458,6 +489,7 @@
         if ((shift || others.length) && !confirm('Keep the existing shifts and record leave on the same day?')) throw new Error('No changes made.');
         return rpc({ action: 'save_leave', expected_at: leave?.updated_at ?? null, confirm_leave: Boolean(shift || others.length), staff_id: staffId, work_date: day, leave_type: values.leave_type, minutes: Math.round(values.hours * 60) });
       }
+      if (storeId == null) throw new Error('Choose a store.');
       if (!values.start || !values.end || values.break_minutes === '') throw new Error('Enter the start, end and break.');
       const conflict = others.find(s => s.start < values.end && s.end > values.start);
       if (conflict) throw new Error(`Overlaps ${store(conflict.store_id).name} ${conflict.start}–${conflict.end}.`);
@@ -476,9 +508,23 @@
       const { start, end, break_minutes } = form.elements;
       const minutes = net({ start: start.value, end: end.value, break_minutes: break_minutes.value });
       const outside = open && (start.value < open.open || end.value > open.close);
-      form.querySelector('[data-duration]').textContent = minutes > 0 && break_minutes.value !== ''
+      form.querySelector('[data-duration]').textContent = storeId == null ? 'Choose a store to load opening hours.' : minutes > 0 && break_minutes.value !== ''
         ? `Net shift · ${hm(minutes)}${outside ? ' · Outside opening hours' : ''}` : 'Check shift times and break.';
     };
+    form.querySelector('[data-change-shop]')?.addEventListener('click',()=>{ $('dialog').close(); moveDialog(shift.id); });
+    const choices = form.querySelectorAll('[data-pick-shop]');
+    choices.forEach(button => {
+      button.onclick = () => {
+        if (storeId === Number(button.dataset.pickShop)) return;
+        storeId = Number(button.dataset.pickShop);
+        choices.forEach(choice => choice.setAttribute('aria-pressed', String(choice===button)));
+        open = hoursOn(storeId,day);
+        form.elements.start.value = open?.open || '09:00';
+        form.elements.end.value = open?.close || '17:00';
+        form.elements.break_minutes.value = String(defaultBreak());
+        show();
+      };
+    });
     form.addEventListener('input', show); show();
     form.querySelectorAll('[data-remove]').forEach(button => {
       button.onclick = () => {
@@ -560,11 +606,11 @@
   async function publish(button) {
     button.disabled = true;
     const start = weekStart();
-    const drafts = data.shifts.filter(s => s.store_id === storeId && !s.published && s.work_date >= start && s.work_date <= addDays(start, 6));
+    const drafts = data.shifts.filter(s => !s.published && s.work_date >= start && s.work_date <= addDays(start, 6));
     const recipients = [...new Set(drafts.filter(s => s.work_date >= data.today && person(s.staff_id).has_email).map(s => s.staff_id))];
-    const gaps = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => d >= data.today && coverage(d));
-    if (!confirm(`Publish ${drafts.length} shift(s) at ${store(storeId).name} for ${dayText(start)} – ${dayText(addDays(start, 6))}?
-Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.length ? '\nCheck coverage: ' + gaps.map(d => dayText(d)).join(', ') : ''}`)) {
+    const gaps = data.stores.filter(shop => weeklyDays().some(d => d >= data.today && coverage(shop.id,d))).map(shop=>storeLabel(shop)[0]);
+    if (!confirm(`Publish ${drafts.length} shift(s) across all stores for ${dayText(start)} – ${dayText(addDays(start, 6))}?
+Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.length ? '\nCheck coverage: ' + gaps.join(', ') : ''}`)) {
       button.disabled = false;
       return;
     }
@@ -573,7 +619,7 @@ Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.len
     if (exceptions.length && !confirm('Review exceptions before publishing. Approve?\n'+exceptions.map(x=>shiftLabel(x.s)+' · '+x.w.join(', ')).join('\n'))) {button.disabled=false;return;}
     const expected_drafts = Object.fromEntries(drafts.map(s => [s.id, s.updated_at]));
     $('view').inert = true;
-    try { await rpc({ action: 'publish', store_id: storeId, week_start: start, approve_travel:exceptions.some(x=>x.w.includes('Short travel')), expected_drafts }); }
+    try { await rpc({ action: 'publish_all', week_start: start, approve_travel:exceptions.some(x=>x.w.includes('Short travel')), expected_drafts }); }
     catch (error) { toast(error.message); $('view').inert = false; button.disabled = false; return; }
     try { const sent = recipients.length ? await emailRoster(recipients) : 0; toast(sent ? `Roster published. Emailed ${sent} staff.` : 'Roster published.'); }
     catch (error) { toast(`Roster published. ${error.message}`); }
@@ -599,12 +645,13 @@ Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.len
     else if (d.move) { date = d.move === '0' ? null : addDays(data.start, Number(d.move)); week = 0; load(); }
     else if ('refresh' in d) load();
     else if (d.week) { week = Number(d.week); render(); }
-    else if (d.shop) { storeId=Number(d.shop);tab='roster';render(); }
-    else if (d.auto) previewPlan(d.auto==='all'?data.stores.map(s=>s.id):[storeId]);
+    else if (d.prefer) { preferredShop=preferredShop===Number(d.prefer)?null:Number(d.prefer);render(); }
+    else if (d.shop) { preferredShop=Number(d.shop);tab='roster';render(); }
+    else if (d.auto) previewPlan(data.stores.map(s=>s.id));
     else if (d.tile) moveDialog(Number(d.tile));
     else if (d.addDay) {
       const [id,day]=d.addDay.split('|');
-      storeId=Number(id); tab='roster';render();
+      preferredShop=Number(id); tab='roster';render();
       $('view').querySelector('[data-cell$="|'+day+'"]')?.focus();
     }
     else if (d.openDay) {
@@ -620,8 +667,13 @@ Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.len
         act(button,{action:d.grant?'approve_request':'deny_request',id:r.id,version:r.version,
           replace_shifts:willRemove?Object.fromEntries(r.affected.map(s=>[s.id,s.version])):undefined},'Request updated.');
     }
+    else if (d.shift) {
+      const s=data.shifts.find(s=>s.id===Number(d.shift));
+      if (s) openCell(s.staff_id,s.work_date,s);
+    }
+    else if (d.leaveCell) { const [id,day]=d.leaveCell.split('|'); openCell(Number(id),day,null,true); }
     else if (d.cell) { const [id, day] = d.cell.split('|'); openCell(Number(id), day); }
-    else if ('copy' in d && confirm(`Copy last week's ${store(storeId).name} shifts as drafts from ${dayText(weekStart())}? Leave, closed days, clashes and ineligible staff will be skipped.`)) act(button, { action: 'copy_week', store_id: storeId, week_start: weekStart() }, result => `${result.affected} shifts copied as drafts${result.skipped ? `, ${result.skipped} skipped` : ''}.`);
+    else if ('copy' in d && confirm(`Copy last week's shifts from all stores as drafts from ${dayText(weekStart())}? Leave, closed days, clashes and ineligible staff will be skipped.`)) act(button, { action: 'copy_all', week_start: weekStart() }, result => `${result.affected} shifts copied as drafts${result.skipped ? `, ${result.skipped} skipped` : ''}.`);
     else if ('publish' in d) publish(button);
     else if ('email' in d && confirm('Email all pending staff across all stores? ' + data.pending_email.join(', '))) { button.disabled = true; $('view').inert = true; emailRoster().then(sent => toast(`Emailed ${sent} staff.`), error => toast(error.message)).then(load); }
     else if (d.hours) openHours(data.stores.find(item => item.id === Number(d.hours)));
@@ -643,7 +695,6 @@ Email: ${recipients.map(id => person(id).name).join(', ') || 'Nobody'}${gaps.len
     }
     else if ('unlock' in d) openDialog('Unlock this fortnight', '<div class="form"><label class="wide">Reason (required)<input name="reason" required maxlength="300"></label></div>', values => rpc({ action: 'unlock', date: data.start, reason: values.reason }), '', 'Unlock');
   });
-  document.addEventListener('change', event => { if (event.target.id === 'storeSelect') { storeId = Number(event.target.value); render(); } });
   document.addEventListener('submit', async event => {
     const form = event.target;
     if (form.dataset.form === 'planning') {

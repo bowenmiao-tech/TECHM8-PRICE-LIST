@@ -43,7 +43,7 @@ Deno.serve(async (request) => {
       return jsonResponse({ ok: false, message: "Invalid roster request." }, 400);
     }
     const ids = payload?.staff_ids;
-    if (ids !== undefined && (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0))) {
+    if (ids !== undefined && (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id >= 0))) {
       return jsonResponse({ ok: false, message: "Invalid roster recipients." }, 400);
     }
     const sent: string[] = [];

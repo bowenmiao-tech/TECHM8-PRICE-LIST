@@ -11,6 +11,7 @@ await db.exec(read('../supabase/migrations/20261228090000_add_staff_attendance.s
 await db.exec(read('../supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
 await db.exec(read('../supabase/migrations/20261229103000_attendance_roster_review.sql'));
 await db.exec(read('../supabase/migrations/20261229103001_roster_planning.sql'));
+await db.exec(read('../supabase/migrations/20270102083342_unified_store_roster.sql'));
 const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
 const pos = (who, payload) => one('select public.pos_attendance($1,$2)', [`staff-${who}`, { store_code: 'booval', device_token: 'd'.repeat(32), ...payload }]);
 const admin = payload => one('select public.admin_attendance($1,$2)', ['admin', payload]);
@@ -378,5 +379,27 @@ await pos(11,{action:'arrive',pin:'1111'});
 assert.equal((await admin({action:'alerts'})).alerts.length,0);
 console.log('Planning, atomic drafts, leave, swaps, notices, permissions and PIN alerts passed');
 
-console.log('Attendance rules passed');
+// Owner eligibility is independent of POS store permissions and PIN tracking.
+await db.exec("insert into public.staff_directory(id,display_name,email,job_role) values (0,'Bowen','techm8contact@gmail.com','admin')");
+const owner=(await admin({action:'load'})).staff.find(p=>p.id===0);
+assert.equal(owner.name,'Bowen');
+assert.equal(owner.pin_exempt,true);
+assert.deepEqual(owner.store_ids,[2,103]);
+assert.equal(await one('select public.staff_has_store_access(0,2)'),false);
+assert.equal(await one('select public.attendance_can_schedule(0,3,public.attendance_today())'),false);
+assert.equal(await one("select has_function_privilege('anon','public.attendance_store_admin(text,jsonb)','execute')"),false);
+await fails(one("select public.admin_attendance('invalid',$1)",[{action:'copy_all',week_start:mon}]),/Invalid admin/);
+const ownerWeek=await one("select to_char(date_trunc('week',public.attendance_today()+84),'YYYY-MM-DD')");
+const ownerShift={action:'save_shift',staff_id:0,work_date:ownerWeek,break_minutes:0};
+await admin({...ownerShift,store_id:103,start:'09:00',end:'12:00'});
+const snapshot=()=>one("select jsonb_object_agg(id,updated_at) from public.attendance_shifts where work_date=$1",[ownerWeek]);
+const batch={action:'publish_all',week_start:ownerWeek,expected_drafts:await snapshot()};
+await admin({...ownerShift,store_id:2,start:'13:00',end:'17:00'});
+await fails(admin(batch),/Drafts changed/);
+assert.equal(await one("select count(*)::int from public.attendance_shifts where work_date=$1 and published",[ownerWeek]),0);
+assert.equal((await admin({...batch,expected_drafts:await snapshot()})).affected,2);
+const following=await one("select to_char($1::date+7,'YYYY-MM-DD')",[ownerWeek]);
+assert.equal((await admin({action:'copy_all',week_start:following})).affected,2);
+assert.equal(await one("select count(distinct store_id)::int from public.attendance_shifts where staff_id=0 and work_date=$1 and not published",[following]),2);
+console.log('Attendance rules and atomic all-store publishing and copying passed');
 await db.close();

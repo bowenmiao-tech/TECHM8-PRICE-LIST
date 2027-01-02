@@ -15,6 +15,7 @@ await db.exec(read('supabase/migrations/20261229090000_attendance_hours_and_rost
 await db.exec(read('supabase/migrations/20261229103000_attendance_roster_review.sql'));
 
 await db.exec(read('supabase/migrations/20261229103001_roster_planning.sql'));
+await db.exec(read('supabase/migrations/20270102083342_unified_store_roster.sql'));
 // The two email functions run for real; only the mail provider is replaced, so nothing is ever sent.
 const letters = [], handlers = {}, realFetch = globalThis.fetch;
 let mailDown = false;
@@ -142,4 +143,50 @@ q('dialog form').onsubmit({preventDefault(){}});
 await wait(()=>q('.board .draft')&&!q('#view').inert,'Plan failed to save');
 assert.equal(letters.length,2,'Approval and draft generation must not send mail');
 console.log('Offline roster UI, scoped mail, retry, phone, approval and suggested drafts passed');
+// Two shifts in one cell, independent editing, one combined email for staff ID zero.
+await db.exec("insert into public.store_locations(id,store_code,store_name) values (20,'fairfield','Fairfield'),(21,'northlakes','North Lakes'),(22,'toowong','Toowong'),(23,'brassall','Brassall')");
+await db.exec("insert into public.staff_directory(id,display_name,email,job_role) values (0,'Bowen','bowen@example.invalid','admin')");
+q('[data-tab=roster]').click();
+q('[data-move="14"]').click();
+await wait(()=>q('[data-cell^="0|"]')&&!q('#view').inert,'Bowen missing');
+assert.equal(q('#storeSelect'),null);
+assert.equal(q('#view').querySelectorAll('.roster').length,1);
+const key=q('[data-cell^="0|"]').dataset.cell;
+const ownerCell=()=>q('[data-cell="'+key+'"]');
+assert.match(ownerCell().closest('tr').textContent,/Bowen/);
+ownerCell().click();
+assert.equal(q('dialog').querySelectorAll('[data-pick-shop]').length,6);
+for (const shop of ['parkridge','fairfield','northlakes','toowong','booval','brassall']) {
+  assert.ok(q('.store-keys [data-prefer].shop-'+shop));
+  assert.ok(q('dialog [data-pick-shop].shop-'+shop));
+  assert.ok(read('schedule-admin.html').includes('.shop-'+shop+' { --tint:'));
+}
+q('[data-pick-shop="103"]').click();
+const saveTimes=(start,end)=>{
+  q('dialog [name=start]').value=start;
+  q('dialog [name=end]').value=end;
+  q('dialog form').onsubmit({preventDefault(){}});
+};
+saveTimes('09:00','12:00');
+await wait(()=>q('.assignment.shop-booval')&&!q('#view').inert,'First shift failed');
+q('[data-prefer="2"]').click();
+assert.ok(q('.assignment.shop-booval'),'Default selection hid a store');
+ownerCell().click();
+assert.ok(q('dialog [data-pick-shop="2"][aria-pressed=true]'));
+saveTimes('11:00','17:00');
+await wait(()=>q('dialog .error').textContent.includes('Overlaps'),'Overlap was not blocked');
+saveTimes('13:00','17:00');
+await wait(()=>q('.assignment.shop-parkridge')&&!q('#view').inert,'Second shift failed');
+assert.equal(q('.assignment.shop-booval').closest('td').querySelectorAll('[data-shift]').length,2);
+q('.assignment.shop-parkridge').click();
+saveTimes('13:00','16:30');
+await wait(()=>q('.assignment.shop-parkridge').textContent.includes('16:30')&&!q('#view').inert,'Edit failed');
+assert.match(q('.assignment.shop-booval').textContent,/09:00–12:00/);
+q('[data-publish]').click();
+await wait(()=>!q('.draft')&&!q('#view').inert,'Combined publish failed');
+assert.equal(letters.length,3);
+assert.deepEqual(letters[2].to,['bowen@example.invalid']);
+assert.match(letters[2].html,/Booval/);
+assert.match(letters[2].html,/Park Ridge/);
+console.log('Bowen, unified roster edits, overlap protection and one combined email passed');
 await db.close();

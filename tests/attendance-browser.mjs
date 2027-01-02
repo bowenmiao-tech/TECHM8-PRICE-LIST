@@ -16,6 +16,7 @@ await db.exec(read('supabase/migrations/20261228090000_add_staff_attendance.sql'
 await db.exec(read('supabase/migrations/20261229090000_attendance_hours_and_roster_notices.sql'));
 await db.exec(read('supabase/migrations/20261229103000_attendance_roster_review.sql'));
 await db.exec(read('supabase/migrations/20261229103001_roster_planning.sql'));
+await db.exec(read('supabase/migrations/20270102083342_unified_store_roster.sql'));
 
 // The two email functions run for real; only the mail provider is replaced, so nothing is ever sent.
 const letters = [], handlers = {}, realFetch = globalThis.fetch;
@@ -106,7 +107,8 @@ try {
   const admin = watchErrors(await adminContext.newPage());
   await admin.goto(`${base}/schedule-admin.html`);
   await admin.locator('.roster').waitFor();
-  assert.equal(await admin.locator('#storeSelect option:checked').textContent(), 'Booval');
+  assert.equal(await admin.locator('#storeSelect').count(), 0);
+  assert.equal(await admin.locator('.store-key').count(), 2);
   assert.ok(await admin.locator('.gap').count());
   await admin.setViewportSize({ width:390, height:844 });
   assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

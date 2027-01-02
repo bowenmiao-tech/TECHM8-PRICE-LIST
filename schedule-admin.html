@@ -77,6 +77,44 @@
     .notice { overflow-wrap:anywhere; }
     @media print { .scroll { overflow:visible; } .board { min-width:0; font-size:10px; } .board th:first-child,.board th:last-child { width:auto; } .board .chip { font-size:10px; } [data-add-day] { display:none; } }
     @media print { .tabs,.btn,select,#toast { display:none !important; } body { background:#fff; } main { padding:0; } .card { border:0; padding:0; } }
+    .shop-parkridge { --tint:#dcecff; --ink:#123d79; --accent:#2868cb; }
+    .shop-fairfield { --tint:#ffead7; --ink:#833604; --accent:#de6c13; }
+    .shop-northlakes { --tint:#eee5ff; --ink:#532591; --accent:#8747d8; }
+    .shop-toowong { --tint:#d4f5e7; --ink:#075643; --accent:#098868; }
+    .shop-booval { --tint:#ffe2ee; --ink:#88204b; --accent:#ce3770; }
+    .shop-brassall { --tint:#fff2bb; --ink:#664900; --accent:#ba8c00; }
+    .shop-default { --tint:#e7eef4; --ink:#283f53; --accent:#526e83; }
+    .store-key,.chip.assignment,.gap-detail { background:var(--tint); color:var(--ink); border:0; border-left:4px solid var(--accent); }
+    .store-key { padding:7px 10px; font-weight:550; border-radius:6px; }
+    .store-key b { margin-right:4px; }
+    button.store-key,button.chip,.gap summary { cursor:pointer; }
+    .store-key[aria-pressed=true],button.store-key:hover,button.chip:not(:disabled):hover { outline:2px solid var(--ink,var(--green)); outline-offset:1px; }
+    .chip.assignment small { color:inherit; }
+    .chip.assignment.draft { outline-color:var(--accent); }
+    .united button.chip { width:100%; text-align:left; margin:2px 0; line-height:1.35; }
+    .united button.chip:disabled { opacity:1; cursor:default; }
+    .united button.leave { border:0; color:#303e61; }
+    .united .assignment span,.united .assignment strong { display:block; }
+    .united .assignment span { font-size:12px; }
+    .cell.compact { font-size:12px; min-height:25px; }
+    .gap-detail { margin:4px 0; padding:3px; overflow-wrap:anywhere; }
+    @media screen {
+      .roster-scroll { max-height:76vh; }
+      .united th { position:sticky; top:0; z-index:2; background:#fff; box-shadow:0 1px var(--line); }
+      .united th:first-child { z-index:3; }
+      .united tbody tr:hover td:not(.today) { background:#f7fafb; }
+    }
+    .covered { color:var(--green); margin-top:4px; font-size:11px; }
+    @media print {
+      @page { size:landscape; margin:8mm; }
+      .united { min-width:0; font-size:10px; }
+      .united th:first-child,.united th:last-child { width:11%; }
+      .united td { height:auto; padding:2px; }
+      .united tr { break-inside:avoid; }
+      .united .chip,.united .assignment span,.united .small,.united th,.store-key { font-size:10px; }
+      .united .cell,.united details,.covered,.store-keys .muted,.screen-note { display:none; }
+      .store-key,.assignment { print-color-adjust:exact; -webkit-print-color-adjust:exact; outline:none !important; }
+    }
   </style>
 </head>
 <body>
@@ -95,7 +133,7 @@
       <div class="notice" id="liveAlerts" role="status" hidden></div>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="roster">Roster</button>
-        <button type="button" role="tab" data-tab="overview">All stores</button>
+        <button type="button" role="tab" data-tab="overview">Coverage</button>
         <button type="button" role="tab" data-tab="requests">Requests</button>
         <button type="button" role="tab" data-tab="timesheet">Timesheet</button>
         <button type="button" role="tab" data-tab="settings">Settings</button>
@@ -105,6 +143,6 @@
   </div>
   <dialog id="dialog"></dialog>
   <div id="toast" role="status"></div>
-  <script src="./schedule-admin.js?v=20261229.3"></script>
+  <script src="./schedule-admin.js?v=20270102.1"></script>
 </body>
 </html>
