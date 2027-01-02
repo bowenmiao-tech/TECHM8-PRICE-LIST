@@ -18486,7 +18486,7 @@
       if (section === 'receiving') return '<div id="ticketReceivingHistory"></div>';
       if (section === 'function') {
         if (intake.testable === 'no') {
-          return `<h3>Function Test</h3><p><strong>Cannot test:</strong> ${escapeHtml(intake.cannotTestReason || 'No reason recorded')}</p>`;
+          return `<h3>Original intake function test</h3><p class="ticket-meta">Later handover inspections are under Device handovers.</p><p><strong>Cannot test:</strong> ${escapeHtml(intake.cannotTestReason || 'No reason recorded')}</p>`;
         }
         const tests = intake.tests || {};
         const rows = Object.keys(tests).map(name => `
@@ -18495,7 +18495,7 @@
             <div class="ticket-detail-value">${escapeHtml(tests[name])}</div>
           </div>
         `).join('');
-        return `<h3>Function Test</h3><div class="repair-summary">${rows || '<div class="ticket-meta">No function test recorded.</div>'}</div><p>${escapeHtml(intake.testNotes || '')}</p>`;
+        return `<h3>Original intake function test</h3><p class="ticket-meta">Later handover inspections are under Device handovers.</p><div class="repair-summary">${rows || '<div class="ticket-meta">No function test recorded.</div>'}</div><p>${escapeHtml(intake.testNotes || '')}</p>`;
       }
       if (section === 'card') return ticketRepairCardHtml(ticket);
       const media = Array.isArray(intake.media) ? intake.media : [];
