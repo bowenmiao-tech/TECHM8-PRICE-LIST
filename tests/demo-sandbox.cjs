@@ -53,7 +53,7 @@ const {chromium}=require('playwright');
   await frame.waitForFunction(()=>Techm8DemoSandbox.read().orders.length===2,null,{timeout:12000});
   assert.equal(await frame.evaluate(()=>Techm8DemoSandbox.read().orders[1].payment_status),'paid');
   await frame.evaluate(()=>{closeReceiptCompleteModal();openTicketDetailModal('RPR-DEMO-1');});
-  await frame.locator('#ticketReceiveDevice').click();await frame.locator('#receivingCondition').fill('Local DEMO handover only');await frame.locator('#receivingAllPass').click();await frame.locator('#receivingNoPhotos').fill('Local test, no camera');await frame.locator('#receivingSave').click();await frame.locator('#deviceReceivingModal').waitFor({state:'detached'});
+  await frame.locator('#ticketReceiveDevice').click();await frame.locator('#receivingCondition').fill('Local DEMO handover only');await frame.locator('#receivingAllPass').click();for(const side of ['front','back']){await frame.locator(`[data-take-photo="${side}"]`).click();await frame.locator('#receivingPhotoInput').setInputFiles({name:side+'.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')});await frame.locator(`[data-receiving-side="${side}"].done`).waitFor();}await frame.locator('#receivingSave').click();await frame.locator('#deviceReceivingModal').waitFor({state:'detached'});
   assert.equal(await frame.evaluate(()=>Techm8DemoSandbox.read().receivings['RPR-DEMO-1'].length),1);
   assert.equal(result.payment,403);assert.equal(result.unknown,501);assert(result.xhr&&result.ws&&result.parentDenied);assert.equal(result.beacon,false);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('techm8_demo_sandbox_v1')||'{}')['sandbox-db']);

@@ -14,12 +14,14 @@ declare
   record_id uuid:=extensions.gen_random_uuid();
   second_id uuid:=extensions.gen_random_uuid();
   photo_id uuid:=extensions.gen_random_uuid();
+  back_id uuid:=extensions.gen_random_uuid();
   other_photo_id uuid:=extensions.gen_random_uuid();
   result jsonb;
   baseline jsonb;
   body jsonb;
   rows jsonb;
   denied boolean;
+  bad record;
   count_before bigint;
 begin
   select id into staff_id_value from public.staff_directory where active and lower(trim(email))='techm8contact@gmail.com' limit 1;
@@ -48,9 +50,12 @@ begin
   insert into storage.objects(bucket_id,name) values('repair-ticket-photos',ticket_before.store_id||'/'||ticket_before.id||'/'||photo_id||'.jpg');
   insert into public.pos_repair_ticket_updates(id,repair_ticket_id,kind,storage_path,file_name,author)
     values(photo_id,ticket_before.id,'photo',ticket_before.store_id||'/'||ticket_before.id||'/'||photo_id||'.jpg','handover.jpg','Test');
+  insert into storage.objects(bucket_id,name) values('repair-ticket-photos',ticket_before.store_id||'/'||ticket_before.id||'/'||back_id||'.jpg');
+  insert into public.pos_repair_ticket_updates(id,repair_ticket_id,kind,storage_path,file_name,author)
+    values(back_id,ticket_before.id,'photo',ticket_before.store_id||'/'||ticket_before.id||'/'||back_id||'.jpg','back.jpg','Test');
   body:=jsonb_build_object('id',record_id,'store_code',store_code_value,'ticket_code',code,'start_repair',true,
-    'snapshot',jsonb_build_object('profile','mobile','condition_notes','Original cracked glass; device returned with case','tests',jsonb_build_object('Display','Fail','Charging','Pass'),'test_notes','New handover inspection'),
-    'photo_ids',jsonb_build_array(photo_id),'price','0','depositPaid',0,'intake',jsonb_build_object('password','do-not-apply'));
+    'snapshot',jsonb_build_object('profile','mobile','condition_notes','Original cracked glass; device returned with case','tests',jsonb_build_object('Display','Fail','Charging','Pass','Case and accessories present','Yes'),'front_photo_id',photo_id,'back_photo_id',back_id,'test_notes','New handover inspection'),
+    'photo_ids',jsonb_build_array(photo_id,back_id),'price','0','depositPaid',0,'intake',jsonb_build_object('password','do-not-apply'));
   result:=public.receive_pos_repair_device(token,body);
   select * into ticket_after from public.pos_repair_tickets where id=ticket_before.id;
   assert ticket_after.device_in_store and ticket_after.status='repairing';
@@ -59,14 +64,14 @@ begin
   assert result#>'{ticket,depositPaid}'=baseline->'depositPaid','Paid deposit changed';
   assert result#>'{ticket,balanceDue}'=baseline->'balanceDue','Balance changed';
   assert result#>'{ticket,invoiceHistory}'=baseline->'invoiceHistory','Invoices changed';
-  assert (select count(*) from public.pos_repair_ticket_updates where repair_ticket_id=ticket_before.id)=count_before+1,'Earlier photos changed';
+  assert (select count(*) from public.pos_repair_ticket_updates where repair_ticket_id=ticket_before.id)=count_before+2,'Earlier photos changed';
   result:=public.receive_pos_repair_device(token,body);
   assert (select count(*) from public.pos_repair_device_receivings where id=record_id)=1,'Retry duplicated record';
   rows:=public.get_pos_repair_device_receivings(token,jsonb_build_object('store_code',store_code_value,'ticket_code',code));
   assert exists(select 1 from jsonb_array_elements(rows->'receivings') r where r->>'id'=record_id::text and r#>>'{photos,0,id}'=photo_id::text),'Photo not associated with handover';
   -- A second inspection appends; it does not replace the first one.
-  body:=body||jsonb_build_object('id',second_id,'start_repair',false,'photo_ids','[]'::jsonb,
-    'snapshot',jsonb_build_object('profile','mobile','condition_notes','Second visit','tests',jsonb_build_object('Display','Not tested'),'cannot_test_reason','Cannot power on','no_photos_reason','Camera unavailable'));
+  body:=body||jsonb_build_object('id',second_id,'start_repair',false,
+    'snapshot',jsonb_build_object('profile','mobile','condition_notes','Second visit','tests',jsonb_build_object('Display','Not tested'),'cannot_test_reason','Cannot power on','front_photo_id',photo_id,'back_photo_id',back_id));
   result:=public.receive_pos_repair_device(token,body);
   assert (select snapshot->>'condition_notes' from public.pos_repair_device_receivings where id=record_id)='Original cracked glass; device returned with case';
   assert (select status from public.pos_repair_tickets where id=ticket_before.id)='repairing';
@@ -75,9 +80,23 @@ begin
   exception when others then denied:=sqlerrm='Receiving ID already used with different details';end;
   assert denied,'Saved snapshot was overwritten';
   denied:=false;
-  begin perform public.receive_pos_repair_device(token,body||jsonb_build_object('id',extensions.gen_random_uuid(),'photo_ids',jsonb_build_array(other_photo_id)));
+  begin perform public.receive_pos_repair_device(token,body||jsonb_build_object('id',extensions.gen_random_uuid(),'photo_ids',jsonb_build_array(photo_id,back_id,other_photo_id)));
   exception when others then denied:=sqlerrm='A receiving photo is missing or belongs to another ticket';end;
   assert denied,'Missing photo accepted';
+  -- No photos, one side only, or the same photo for both sides is rejected.
+  for bad in select * from (values
+    (body||jsonb_build_object('photo_ids','[]'::jsonb)),
+    (body||jsonb_build_object('snapshot',((body->'snapshot')-'front_photo_id'-'back_photo_id')||'{"no_photos_reason":"Camera unavailable"}'::jsonb)),
+    (body||jsonb_build_object('snapshot',(body->'snapshot')-'back_photo_id')),
+    (body||jsonb_build_object('snapshot',body->'snapshot'||jsonb_build_object('back_photo_id',photo_id)))
+  ) cases(payload) loop
+    denied:=false;
+    begin perform public.receive_pos_repair_device(token,bad.payload||jsonb_build_object('id',extensions.gen_random_uuid()));
+    exception when others then
+      if sqlerrm not like 'Take a front photo and a back photo%' then raise exception 'Unexpected photo error: %',sqlerrm; end if;
+      denied:=true;end;
+    assert denied,'Handover without front and back photos accepted';
+  end loop;
   denied:=false;
   begin perform public.receive_pos_repair_device(token,body||jsonb_build_object('id',extensions.gen_random_uuid(),'snapshot',(body->'snapshot')-'cannot_test_reason'));
   exception when others then

@@ -510,13 +510,18 @@ staff-session header and the RPC enforces store access). Publish `pos.html`,
 `repair-device-receiving.js`, `repair-device-receiving.css`, and rebuilt `demo.html`
 together. Existing photo uploads use the unchanged `pos-repair-updates` endpoint.
 
-On an open device repair, **Receive device / 设备交回** records a new condition
+On an open device repair, **Receive device** records a new condition
 snapshot, mobile/computer function checklist, notes and photos. Original intake,
 photos, signatures, quote, invoices and deposit payments stay on the original
 repair. Saving sets device custody to in-store; the optional Start repair choice
 moves it to Repairing. Earlier handovers appear in **Device handovers** with
 server timestamps and the signed-in receiving staff. Photos are private and use
 short-lived signed URLs. Missing photo URLs do not hide the written inspection.
+
+The form uses the intake function test's Pass / Fail / N/A buttons (Yes / No for
+accessories) and its "Can this device be tested?" choice. A front and a back photo
+are mandatory; migration `20270102093000_require_receiving_front_back_photos.sql`
+enforces this in the RPC, so apply it before publishing the page.
 
 Photos upload first using stable IDs. The final receiving record and custody
 transition commit together under a ticket lock. Retrying the same payload/ID is

@@ -15,8 +15,8 @@
   <script src="./staff-auth.js?v=20260904.1"></script>
   <link rel="stylesheet" href="./repair-ticket-updates.css?v=20260909.1">
   <script src="./repair-ticket-updates.js?v=20261001.1"></script>
-  <link rel="stylesheet" href="./repair-device-receiving.css?v=1">
-  <script src="./repair-device-receiving.js?v=1"></script>
+  <link rel="stylesheet" href="./repair-device-receiving.css?v=2">
+  <script src="./repair-device-receiving.js?v=2"></script>
   <link rel="stylesheet" href="./used-device-evidence.css?v=20260921.1">
   <script src="./used-device-evidence.js?v=20261001.1"></script>
   <link rel="stylesheet" href="./used-device-sale-test.css?v=20260920.1">
@@ -18818,7 +18818,7 @@
             <span class="ticket-flag-switch" aria-hidden="true"></span>
             <span>Mainboard repair</span>
           </button>
-          ${!ticket.closedAt && !ticket.specialOrder ? '<button id="ticketReceiveDevice" class="repair-action primary" type="button"><i class="bi bi-box-arrow-in-down"></i> Receive device · 设备交回</button>' : ''}
+          ${!ticket.closedAt && !ticket.specialOrder ? '<button id="ticketReceiveDevice" class="repair-action primary" type="button"><i class="bi bi-box-arrow-in-down"></i> Receive device</button>' : ''}
           <span class="ticket-tag">${ticket.deviceInStore ? 'Device in store' : 'Device with customer'}</span>
           <button id="ticketPrintLabel" class="ticket-print-tag" type="button"><i class="bi bi-printer"></i> Print repair tag</button>
         </div>
@@ -28841,6 +28841,7 @@
         window.Techm8RepairReceiving.open({ticket: ticketForJobs, storeCode: repairTicketStoreCode(),
           getToken: () => window.Techm8StaffAuth.getToken(),
           testItems: {mobile: mobileRepairTestItems, computer: computerRepairTestItems},
+          testOptions: repairTestOptions, testOptionsHtml: repairTestOptionsHtml,
           onSaved: updated => {
             const index = state.repairTickets.findIndex(t => t.id === updated.id);
             if (index >= 0) state.repairTickets[index] = normalizeRepairTicket(updated);
