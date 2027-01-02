@@ -119,6 +119,46 @@ const {chromium} = require('playwright');
     assert.equal(photoRequests.length, 1);
     assert.equal(photoRequests[0].kind, 'photo');
     assert(photoRequests[0].data_url.startsWith('data:image/jpeg;base64,'));
+
+    // Test when device is returned: no checklist or reason now, and the customer keeps the device.
+    await page.evaluate(() => {
+      resetRepairState();
+      Object.assign(state.repair, {started: true, intakeOpen: true, status: 'need_to_order', deviceInStore: true,
+        quote: {brand: 'Apple', model: 'iPhone 15', issue: 'Screen', price: '249.00'}, brand: 'Apple', model: 'iPhone 15', issue: 'Screen',
+        quotedPrice: '$249.00', customerId: 'CUS-TEST', customerName: 'Jane', customerPhone: '0400000000', passwordType: 'none',
+        passwordNoneReason: 'Customer did not provide it', testable: 'yes', deviceIdType: 'none', deviceIdUnavailable: 'Label is unreadable'});
+      document.querySelectorAll('.modal-backdrop.show').forEach(modal => modal.classList.remove('show'));
+      setActiveView('repair');
+      renderRepairWorkspace();
+    });
+    page.setDefaultTimeout(8000);
+    const later = page.getByRole('button', {name: 'Test when device is returned'});
+    const inStore = () => page.evaluate(() => state.repair.deviceInStore);
+    await later.click();
+    assert.equal(await inStore(), false);
+    assert.equal(await page.locator('#repairTestItemsBox').isVisible(), false);
+    assert.equal(await page.locator('#repairCannotTestBox').isVisible(), false);
+    assert.equal(await page.locator('#repairTestLaterNote').isVisible(), true);
+    await page.getByRole('button', {name: 'Yes, test now'}).click();
+    assert.equal(await inStore(), true, 'Changing back restores the earlier choice');
+    assert.equal(await page.locator('#repairTestItemsBox').isVisible(), true);
+    await later.click();
+    await later.click();
+    await page.locator('#repairTestLaterNote').scrollIntoViewIfNeeded();
+    await page.screenshot({path: path.join(root, 'outputs/repair-test-on-return.png')});
+    await page.evaluate(() => openRepairCardSignature());
+    assert.match(await page.locator('#repairCardModal').innerText(), /Function test will be done when the device is returned/);
+    await page.locator('#repairCardAck').check();
+    await page.evaluate(() => { state.repairCard.hasInk = true; updateRepairCardSubmitState(); });
+    await page.locator('#repairCardSubmit').click();
+    await page.waitForFunction(() => state.repairTickets.length === 2);
+    const laterTicket = cardRequests.at(-1).ticket_payload;
+    assert.equal(laterTicket.intake.testable, 'later');
+    assert.equal(laterTicket.deviceInStore ?? laterTicket.device_in_store, false);
+    await page.evaluate(() => { closeRepairCardModal(); openTicketDetailModal(state.repairTickets.find(ticket => ticket.intake.testable === 'later').id); });
+    await page.locator('[data-ticket-section="function"]').click();
+    assert.match(await page.locator('.ticket-detail-content').innerText(), /To be tested when the device is returned/);
+    assert.equal(await page.locator('#ticketReceiveDevice').count(), 1);
     assert.equal(pageErrors.length, 0, pageErrors.join('\n'));
 
     console.log('PASS: special and normal $0 repairs, zero-priced cart item, exact create error, no ghost ticket, atomic ticket/signature request and follow-up upload.');

@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="./repair-ticket-updates.css?v=20260909.1">
   <script src="./repair-ticket-updates.js?v=20261001.1"></script>
   <link rel="stylesheet" href="./repair-device-receiving.css?v=2">
-  <script src="./repair-device-receiving.js?v=2"></script>
+  <script src="./repair-device-receiving.js?v=3"></script>
   <link rel="stylesheet" href="./used-device-evidence.css?v=20260921.1">
   <script src="./used-device-evidence.js?v=20261001.1"></script>
   <link rel="stylesheet" href="./used-device-sale-test.css?v=20260920.1">
@@ -14335,6 +14335,18 @@
       return state.repair.testProfile === 'computer' ? computerRepairTestItems : mobileRepairTestItems;
     }
 
+    // Testing on return means the customer takes the device home today.
+    function setRepairTestable(value) {
+      const repair = state.repair;
+      if (value === 'later' && repair.testable !== 'later') {
+        repair.deviceInStoreBeforeLater = Boolean(repair.deviceInStore);
+        repair.deviceInStore = false;
+      } else if (value !== 'later' && repair.testable === 'later') {
+        repair.deviceInStore = Boolean(repair.deviceInStoreBeforeLater);
+      }
+      repair.testable = value;
+    }
+
     function repairTestOptions(itemName) {
       if (itemName === 'Case and accessories present') return ['Yes', 'No'];
       return ['Pass', 'Fail', 'N/A'];
@@ -17219,6 +17231,9 @@
       if (snapshot.testable === 'no') {
         return `<p class="repair-panel-text">Device could not be tested. Reason: ${escapeHtml(snapshot.cannot_test_reason || 'Not recorded')}</p>`;
       }
+      if (snapshot.testable === 'later') {
+        return '<p class="repair-panel-text">Function test will be done when the device is returned to the store.</p>';
+      }
       if (!names.length) return '<p class="repair-panel-text">No function test recorded.</p>';
       return `<div class="repair-card-tests">${names.map(name => {
         const value = String(tests[name] || '').toLowerCase();
@@ -18507,6 +18522,9 @@
         if (intake.testable === 'no') {
           return `<h3>Original intake function test</h3><p class="ticket-meta">Later handover inspections are under Device handovers.</p><p><strong>Cannot test:</strong> ${escapeHtml(intake.cannotTestReason || 'No reason recorded')}</p>`;
         }
+        if (intake.testable === 'later') {
+          return '<h3>Original intake function test</h3><p><strong>To be tested when the device is returned.</strong> Results are under Device handovers.</p>';
+        }
         const tests = intake.tests || {};
         const rows = Object.keys(tests).map(name => `
           <div class="ticket-detail-box">
@@ -19107,15 +19125,17 @@
               <div class="repair-chip-row" data-repair-chip-group="testable">
                 <button class="repair-chip ${state.repair.testable === 'yes' ? 'active' : ''}" type="button" data-value="yes">Yes, test now</button>
                 <button class="repair-chip ${state.repair.testable === 'no' ? 'active' : ''}" type="button" data-value="no">No, cannot test</button>
+                <button class="repair-chip ${state.repair.testable === 'later' ? 'active' : ''}" type="button" data-value="later">Test when device is returned</button>
               </div>
             </div>
+            <p class="repair-panel-text ${state.repair.testable !== 'later' ? 'repair-hidden' : ''}" id="repairTestLaterNote">The customer keeps the device for now. When they bring it back, open this ticket and use Receive device to take photos and run the function test.</p>
             <label class="repair-field ${state.repair.testable !== 'no' ? 'repair-hidden' : ''}" id="repairCannotTestBox">
               Why testing is not possible
               ${repairQuickReasonsHtml('repairCannotTestReason')}
               <textarea class="repair-textarea" id="repairCannotTestReason" placeholder="Example: no display, device will not power on, or customer did not provide the passcode">${escapeHtml(state.repair.cannotTestReason)}</textarea>
               <div id="repairCannotTestReasonError" class="repair-error">Please enter a reason when testing cannot be completed.</div>
             </label>
-            <div class="${state.repair.testable === 'no' ? 'repair-hidden' : ''}" id="repairTestItemsBox">
+            <div class="${state.repair.testable !== 'yes' ? 'repair-hidden' : ''}" id="repairTestItemsBox">
               <div class="repair-field">
                 Test Profile
                 <div class="repair-chip-row" data-repair-chip-group="testProfile">
@@ -28354,6 +28374,7 @@
       if (repairChip) {
         const group = repairChip.closest('[data-repair-chip-group]');
         if (!group) return;
+        if (group.dataset.repairChipGroup === 'testable') setRepairTestable(repairChip.dataset.value);
         state.repair[group.dataset.repairChipGroup] = repairChip.dataset.value;
         if (group.dataset.repairChipGroup === 'deviceIdType') {
           state.repair.deviceIdType = repairChip.dataset.value;

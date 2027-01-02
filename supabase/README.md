@@ -523,6 +523,12 @@ accessories) and its "Can this device be tested?" choice. A front and a back pho
 are mandatory; migration `20270102093000_require_receiving_front_back_photos.sql`
 enforces this in the RPC, so apply it before publishing the page.
 
+Intake has a third function-test choice, **Test when device is returned**
+(`testable = 'later'`): no checklist or reason is needed, the ticket is marked as
+device with customer, and the test is recorded by Receive device. Condition notes
+at a handover are optional. Both rules are in migration
+`20270102113000_test_on_return_and_optional_condition.sql`; apply it before the page.
+
 Photos upload first using stable IDs. The final receiving record and custody
 transition commit together under a ticket lock. Retrying the same payload/ID is
 a no-op; conflicting retries cannot overwrite a saved snapshot. A missing photo,
