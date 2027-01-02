@@ -1,5 +1,5 @@
 -- Repair ticket search must return the same cards as before it was sped up.
--- Run after migration 20270102110000. Creates temporary functions only and
+-- Run after migration 20270102092918. Creates temporary functions only and
 -- always rolls back.
 begin;
 set local statement_timeout = '90s';
